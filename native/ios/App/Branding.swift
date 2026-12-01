@@ -6,6 +6,20 @@ import KidSproutCore
 import AppKit
 #endif
 
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .system: "跟随系统"; case .light: "浅色"; case .dark: "深色" }
+    }
+    var colorScheme: ColorScheme? {
+        switch self { case .system: nil; case .light: .light; case .dark: .dark }
+    }
+    var symbol: String {
+        switch self { case .system: "circle.lefthalf.filled"; case .light: "sun.max"; case .dark: "moon" }
+    }
+}
+
 enum Sprout {
     static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         #if os(iOS)

@@ -8,6 +8,7 @@ import AppKit
 
 @main
 struct KidSproutApp: App {
+    @AppStorage("sprout-appearance") private var appearance: AppAppearance = .system
     @StateObject private var model = AppModel()
     @StateObject private var board = DrawingModel()
     init() {
@@ -24,10 +25,10 @@ struct KidSproutApp: App {
     }
     var body: some Scene {
         #if os(macOS)
-        Window("萌呀启蒙", id: "main") { RootView().environmentObject(model).environmentObject(board).tint(Sprout.accent).frame(minWidth: 760, minHeight: 600) }
+        Window("萌呀启蒙", id: "main") { RootView().environmentObject(model).environmentObject(board).tint(Sprout.accent).preferredColorScheme(appearance.colorScheme).frame(minWidth: 760, minHeight: 600) }
             .defaultSize(width: 1200, height: 850).windowResizability(.contentMinSize)
         #else
-        WindowGroup { RootView().environmentObject(model).environmentObject(board).tint(Sprout.accent) }
+        WindowGroup { RootView().environmentObject(model).environmentObject(board).tint(Sprout.accent).preferredColorScheme(appearance.colorScheme) }
         #endif
     }
 }
@@ -95,6 +96,7 @@ enum Area: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage("sprout-appearance") private var appearance: AppAppearance = .system
     @State private var area: Area = .home
     @State private var showAuthor = false
     @State private var showParents = false
@@ -156,6 +158,15 @@ struct RootView: View {
             Text(wide ? "萌呀启蒙  /  \(area.title)" : area.title).font(.caption).foregroundStyle(Sprout.muted).lineLimit(1)
             Spacer(minLength: 0)
             if wide { Label("第 \(model.progress.visitDates.count) 天打卡", systemImage: "flame").font(.caption2).foregroundStyle(Sprout.gold).padding(8).background(Sprout.goldWash, in: Capsule()) }
+            Menu {
+                Picker("外观", selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Label(option.title, systemImage: option.symbol).tag(option)
+                    }
+                }
+            } label: {
+                Image(systemName: appearance.symbol).frame(width: 40, height: 44)
+            }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("外观：\(appearance.title)").accessibilityIdentifier("appearance-menu").help("切换浅色、深色或跟随系统")
             Button { model.progress.soundEnabled.toggle(); if !model.progress.soundEnabled { model.stopSpeaking() } } label: { Image(systemName: model.progress.soundEnabled ? "speaker.wave.2" : "speaker.slash").frame(width: 44, height: 44) }.buttonStyle(SproutCardButton()).accessibilityLabel(model.progress.soundEnabled ? "关闭声音" : "开启声音")
             Button { showAchievements = true } label: { Image(systemName: "medal").frame(width: 44, height: 44) }.buttonStyle(SproutCardButton()).accessibilityLabel("我的成就")
             if !wide { Menu { Button("给爸爸妈妈的话") { showParents = true }; Button("关于作者") { showAuthor = true } } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }.accessibilityLabel("更多").accessibilityIdentifier("nav-more") }

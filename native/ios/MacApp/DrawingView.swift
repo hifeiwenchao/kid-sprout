@@ -4,10 +4,12 @@ import UniformTypeIdentifiers
 
 private final class MacCanvasView: NSView {
     let board: DrawingModel
+    var windowChanged: (NSWindow?) -> Void
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
-    init(board: DrawingModel) {
+    init(board: DrawingModel, windowChanged: @escaping (NSWindow?) -> Void) {
         self.board = board
+        self.windowChanged = windowChanged
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
@@ -15,6 +17,15 @@ private final class MacCanvasView: NSView {
         setAccessibilityLabel("画纸，使用鼠标或触控板按住拖动画画")
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Report the actual canvas owner, even when the app has no key window.
+        // Defer the state update until SwiftUI finishes attaching this NSView.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.windowChanged(self.window)
+        }
+    }
     private var paperRect: CGRect {
         let scale = min(bounds.width / DrawingModel.paper.width, bounds.height / DrawingModel.paper.height)
         let size = CGSize(width: DrawingModel.paper.width * scale, height: DrawingModel.paper.height * scale)
@@ -65,8 +76,10 @@ private final class MacCanvasView: NSView {
 
 private struct PaperCanvas: NSViewRepresentable {
     @ObservedObject var board: DrawingModel
-    func makeNSView(context: Context) -> MacCanvasView { MacCanvasView(board: board) }
+    var windowChanged: (NSWindow?) -> Void
+    func makeNSView(context: Context) -> MacCanvasView { MacCanvasView(board: board, windowChanged: windowChanged) }
     func updateNSView(_ view: MacCanvasView, context: Context) {
+        view.windowChanged = windowChanged
         view.setAccessibilityValue("\(board.strokes.count) 笔")
         view.needsDisplay = true
     }
@@ -81,6 +94,7 @@ struct DrawingView: View {
     @State private var exportInProgress = false
     @State private var confirmClear = false
     @State private var exportMessage: String?
+    @State private var canvasWindow: NSWindow?
     @State private var exportHostWindow: NSWindow?
     @State private var sheetEndObserver: NSObjectProtocol?
     @State private var activeSavePanel: NSSavePanel?
@@ -105,7 +119,7 @@ struct DrawingView: View {
                         historyButtons
                     }
                     DrawingPaperMat {
-                        PaperCanvas(board: board).aspectRatio(10.0 / 7.0, contentMode: .fit).background(.white)
+                        PaperCanvas(board: board, windowChanged: { canvasWindow = $0 }).aspectRatio(10.0 / 7.0, contentMode: .fit).background(.white)
                             .overlay { if board.strokes.isEmpty && board.currentStroke == nil && board.templateID == nil { DrawingEmptyPrompt() } }
                             .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityIdentifier("paper")
                     }
@@ -121,7 +135,12 @@ struct DrawingView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in expanded = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in expanded = false }
         .onExitCommand { if expanded { toggleFullScreen() } }
-        .onDisappear { board.endStroke(); board.save() }
+        .onDisappear {
+            board.endStroke(); board.save()
+            pendingExport = false
+            activeSavePanel?.cancel(nil)
+            finishExportPresentation()
+        }
         .onChange(of: scenePhase) { _, state in if state != .active { board.endStroke(); board.save() } }
         .confirmationDialog("清空画纸？清空后可以点撤销找回。", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空画纸", role: .destructive) { board.clear() }
@@ -152,8 +171,9 @@ struct DrawingView: View {
         Button {
             board.endStroke()
             exportMessage = nil
-            // Capture the document window before the parent gate becomes key.
-            guard var window = NSApp.keyWindow ?? NSApp.mainWindow else {
+            // Focus can temporarily be absent (or belong to another panel).
+            // The canvas belongs to the document that must own the save sheet.
+            guard var window = canvasWindow ?? NSApp.keyWindow ?? NSApp.mainWindow else {
                 exportMessage = "暂时无法打开保存窗口，请重新进入画板后重试。"
                 return
             }
@@ -196,6 +216,10 @@ struct DrawingView: View {
     }
 
     private func chooseExportLocation(in window: NSWindow) {
+        guard exportInProgress, window.isVisible else {
+            finishExportPresentation()
+            return
+        }
         let panel = NSSavePanel()
         panel.title = "保存小画家的作品"
         panel.nameFieldStringValue = "萌呀小画家.png"
