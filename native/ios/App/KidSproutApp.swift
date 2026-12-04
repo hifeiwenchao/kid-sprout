@@ -25,7 +25,16 @@ struct KidSproutApp: App {
     }
     var body: some Scene {
         #if os(macOS)
-        Window("萌呀启蒙", id: "main") { RootView().environmentObject(model).environmentObject(board).tint(Sprout.accent).preferredColorScheme(appearance.colorScheme).frame(minWidth: 760, minHeight: 600) }
+        Window("萌呀启蒙", id: "main") {
+            RootView().environmentObject(model).environmentObject(board)
+                .tint(Sprout.accent)
+                .preferredColorScheme(appearance.colorScheme)
+                .frame(minWidth: 760, minHeight: 600)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    board.endStroke()
+                    board.save()
+                }
+        }
             .defaultSize(width: 1200, height: 850).windowResizability(.contentMinSize)
         #else
         WindowGroup { RootView().environmentObject(model).environmentObject(board).tint(Sprout.accent).preferredColorScheme(appearance.colorScheme) }

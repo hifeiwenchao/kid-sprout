@@ -10,7 +10,7 @@ const shuffled = values => {
 };
 
 export function createLittleDrum(env) {
-  const { openModal, dialogContent, icon, names, speak, chime, celebrate, onLearn, complete, setCleanup, isSoundEnabled, enableSound, stopSpeech } = env;
+  const { openModal, dialogContent, icon, names, speak, chime, celebrate, complete, setCleanup, isSoundEnabled, enableSound, stopSpeech } = env;
   let audioContext;
 
   function start() {
@@ -149,7 +149,6 @@ export function createLittleDrum(env) {
         dialogContent.querySelector('#drum-hint').innerHTML = `${icon('sun', 16)}收起鼓点提示`;
         feedback.textContent = `小耳朵真灵！小鼓敲了 ${target} 下！`;
         feedback.classList.add('success');
-        onLearn([target]);
         chime(true); celebrate(); speak(`答对啦！小鼓敲了${names[target - 1]}下。`);
         dialogContent.querySelector('#drum-next').hidden = false;
       });

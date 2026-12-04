@@ -3,7 +3,7 @@ import { renderGameCard, renderGameFilters, renderGameLibrary } from './game-car
 export { GAME_CATALOG } from './game-catalog.js';
 
 
-export function renderLearningHub({ icon, visits, numbersPage, pinyinPage, alphabetPage, drawingPage = '' }) {
+export function renderLearningHub({ icon, visits }) {
   return `
     <a class="skip-link" href="#main-content">跳到学习内容</a>
     <aside class="sidebar hub-sidebar">
@@ -39,11 +39,11 @@ export function renderLearningHub({ icon, visits, numbersPage, pinyinPage, alpha
         <a class="drawing-home-entry" href="#drawing"><span class="drawing-home-art" aria-hidden="true">${icon('pencil', 30)}<i></i><i></i><i></i></span><span class="drawing-home-copy"><small>A LITTLE ROOM FOR IMAGINATION</small><strong>给小小想象，一张大大的画纸</strong><span>挑个喜欢的颜色，随心画一画。</span></span><span class="drawing-home-action">去画画 ${icon('arrow', 18)}</span></a>
         <div class="hub-lower-grid"><section class="hub-featured"><div class="hub-section-heading"><div><span class="hub-eyebrow">LEARN THROUGH PLAY</span><h2>玩一会，也学一点</h2></div><a class="hub-text-link" href="#games">全部游戏 ${icon('arrow', 15)}</a></div><div class="hub-featured-list">${['numbers:count', 'pinyin:listen', 'alphabet:match'].map(key => GAME_CATALOG.find(game => `${game.subject}:${game.type}` === key)).map(game => renderGameCard(game, icon)).join('')}</div></section></div>
       </section>
-      <section id="numbers" class="subject-view number-page" data-page="numbers" aria-labelledby="number-page-title" hidden>${numbersPage}</section>
-      <section id="pinyin" class="subject-view pinyin-page" data-page="pinyin" aria-labelledby="pinyin-page-title" hidden>${pinyinPage}</section>
-      <section id="alphabet" class="subject-view alphabet-page" data-page="alphabet" aria-labelledby="alphabet-page-title" hidden>${alphabetPage}</section>
-      <section id="drawing" class="subject-view drawing-page" data-page="drawing" aria-labelledby="drawing-page-title" hidden>${drawingPage}</section>
-      <section id="games" class="subject-view games-page" data-page="games" aria-labelledby="games-page-title" hidden><header class="hub-page-heading"><span class="hub-eyebrow">THE PLAYROOM</span><h1 id="games-page-title" tabindex="-1">把学习，变成一场游戏 <span>🎈</span></h1><p>60 个小小挑战。不计时、不比较，试一试就很棒。</p></header>${renderGameFilters()}<div class="game-discovery" id="game-discovery"><section id="recent-games" hidden aria-labelledby="recent-games-title"><h2 id="recent-games-title">最近玩过</h2><p>接着玩，也可以换个新挑战。记录只保存在当前设备。</p><div class="hub-games-grid" id="recent-games-list"></div></section><section aria-labelledby="recommended-games-title"><h2 id="recommended-games-title">先从这三个开始</h2><p>每科一个小挑战，选喜欢的试一试。</p><div class="hub-games-grid">${['numbers:count', 'pinyin:listen', 'alphabet:match'].map(key => GAME_CATALOG.find(game => `${game.subject}:${game.type}` === key)).map(game => renderGameCard(game, icon)).join('')}</div></section></div><p id="game-filter-status" class="hub-filter-status" role="status">60 个游戏，选一个开始吧</p><div id="game-library">${renderGameLibrary(icon)}</div><div id="game-empty" class="game-empty" hidden><span aria-hidden="true">🌱</span><h2>小伙伴还没找到</h2><p>换个词，或试试其他练习目标吧。</p><button class="button secondary" id="game-filter-clear">显示全部游戏</button></div></section>
+      <section id="numbers" class="subject-view number-page" data-page="numbers" aria-labelledby="number-page-title" hidden></section>
+      <section id="pinyin" class="subject-view pinyin-page" data-page="pinyin" aria-labelledby="pinyin-page-title" hidden></section>
+      <section id="alphabet" class="subject-view alphabet-page" data-page="alphabet" aria-labelledby="alphabet-page-title" hidden></section>
+      <section id="drawing" class="subject-view drawing-page" data-page="drawing" aria-labelledby="drawing-page-title" hidden></section>
+      <section id="games" class="subject-view games-page" data-page="games" aria-labelledby="games-page-title" hidden></section>
       <footer class="page-footer hub-footer">
         <div class="hub-footer-message">${icon('leaf', 15)}<span>不着急，不比较。每一个小发现，都很了不起。</span><button class="footer-parent" data-action="parents">家长指南 ${icon('chevron', 12)}</button></div>
         <button type="button" class="author-entry footer-author" data-action="author" aria-haspopup="dialog" aria-controls="activity-dialog">${icon('leaf', 16)}<span>关于作者</span>${icon('chevron', 14)}</button>
@@ -52,4 +52,8 @@ export function renderLearningHub({ icon, visits, numbersPage, pinyinPage, alpha
     </main>
     <dialog id="activity-dialog" aria-labelledby="dialog-title"><button class="modal-close" aria-label="关闭">${icon('close', 22)}</button><div id="dialog-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div><div id="confetti" aria-hidden="true"></div>
   `;
+}
+
+export function renderGamesPage(icon) {
+  return `<header class="hub-page-heading"><span class="hub-eyebrow">THE PLAYROOM</span><h1 id="games-page-title" tabindex="-1">把学习，变成一场游戏 <span>🎈</span></h1><p>60 个小小挑战。不计时、不比较，试一试就很棒。</p></header>${renderGameFilters()}<div class="game-discovery" id="game-discovery"><section id="recent-games" hidden aria-labelledby="recent-games-title"><h2 id="recent-games-title">最近玩过</h2><p>接着玩，也可以换个新挑战。记录只保存在当前设备。</p><div class="hub-games-grid" id="recent-games-list"></div></section><section aria-labelledby="recommended-games-title"><h2 id="recommended-games-title">先从这三个开始</h2><p>每科一个小挑战，选喜欢的试一试。</p><div class="hub-games-grid">${['numbers:count', 'pinyin:listen', 'alphabet:match'].map(key => GAME_CATALOG.find(game => `${game.subject}:${game.type}` === key)).map(game => renderGameCard(game, icon)).join('')}</div></section></div><p id="game-filter-status" class="hub-filter-status" role="status">60 个游戏，选一个开始吧</p><div id="game-library">${renderGameLibrary(icon)}</div><div id="game-empty" class="game-empty" hidden><span aria-hidden="true">🌱</span><h2>小伙伴还没找到</h2><p>换个词，或试试其他练习目标吧。</p><button class="button secondary" id="game-filter-clear">显示全部游戏</button></div>`;
 }

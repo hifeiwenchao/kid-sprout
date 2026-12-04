@@ -87,7 +87,12 @@ class ParityTest {
         history.undo();assertEquals(1000,history.paperHeight);assertEquals(old.strokes,history.strokes)
         val saved=DrawingDocument(history.strokes,history.template,history.paperWidth,history.paperHeight)
         assertEquals(saved,DrawingCodec.decodeDocument(DrawingCodec.encodeDocument(saved)))
-        assertEquals(700,DrawingCodec.decodeDocument("{}").paperHeight)
+        assertEquals(700,DrawingCodec.decodeDocument("""{"version":1,"strokes":[]}""").paperHeight)
+    }
+    @Test fun invalidOrUnsupportedDraftsAreDistinguishableFromAnEmptyDrawing() {
+        for (raw in listOf("{", "{}", """{"version":99,"strokes":[]}""", """{"version":1,"strokes":[null]}""")) {
+            assertThrows(IllegalArgumentException::class.java) { DrawingCodec.decodeDocument(raw) }
+        }
     }
     @Test fun continueLearningFindsFirstUnlearnedAndAchievementsMatchTheEightWebBadges() {
         val curriculum=Curriculum.decode(asset("curriculum.json"))

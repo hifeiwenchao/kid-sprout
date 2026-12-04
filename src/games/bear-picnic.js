@@ -12,7 +12,7 @@ const shuffled = values => {
 const bear = `<svg class="picnic-bear" viewBox="0 0 120 113" fill="none" aria-hidden="true"><circle cx="27" cy="29" r="19" fill="#caa37b"/><circle cx="92" cy="29" r="19" fill="#caa37b"/><circle cx="27" cy="29" r="10" fill="#e6c5a4"/><circle cx="92" cy="29" r="10" fill="#e6c5a4"/><ellipse cx="60" cy="60" rx="46" ry="42" fill="#d6b28a"/><ellipse cx="60" cy="76" rx="24" ry="20" fill="#f4ddbb"/><path d="M42 57v5m36-5v5" stroke="#685d49" stroke-width="5" stroke-linecap="round"/><ellipse cx="60" cy="71" rx="7" ry="5" fill="#7c6850"/><path d="M60 76v6m0 0q-8 7-13 0m13 0q8 7 13 0" stroke="#8a7459" stroke-width="2" stroke-linecap="round"/><ellipse cx="31" cy="73" rx="8" ry="5" fill="#e7b29a"/><ellipse cx="88" cy="73" rx="8" ry="5" fill="#e7b29a"/><path d="m44 101 16-8 16 8v10H44z" fill="#91a987"/><circle cx="60" cy="104" r="3" fill="#f0d99a"/><path d="m85 20 10-5 7 5-7 5z" fill="#ecc777"/></svg>`;
 const cookie = `<svg class="picnic-cookie-drawing" viewBox="0 0 60 60" fill="none" aria-hidden="true"><path d="M30 4c4-2 6 2 9 2 5-1 7 3 9 6 4 1 5 6 5 9 4 3 3 8 2 11 1 5-3 7-4 11-1 5-6 5-9 8-3 3-8 2-11 4-5 1-7-3-11-3-5 0-6-4-9-6-4-2-4-7-6-10-2-4 1-8 0-12-1-5 3-7 5-10 2-4 7-3 10-6 3-3 6-1 10-4Z" fill="#d6ad6e"/><circle cx="30" cy="29" r="23" fill="#e8c68b"/><path d="M16 18c3-3 6-4 9-4" stroke="#f7dfaf" stroke-width="3" stroke-linecap="round"/><path d="m22 19 6 2-2 6-6-2Zm16 5 6-2 2 6-6 2Zm-9 15 5-3 3 5-5 3Z" fill="#9a7959"/><circle cx="17" cy="35" r="3" fill="#ad8860"/><circle cx="37" cy="13" r="2.5" fill="#b28d60"/><circle cx="43" cy="39" r="2" fill="#b28d60"/><circle cx="30" cy="30" r="1.4" fill="#c5a069"/></svg>`;
 
-export function createBearPicnic({ openModal, dialogContent, icon, names, speak, chime, celebrate, onLearn, complete }) {
+export function createBearPicnic({ openModal, dialogContent, icon, names, speak, chime, celebrate, complete }) {
   function start() {
     const targets = shuffled(Array.from({ length: 10 }, (_, i) => i + 1)).slice(0, 5);
     let round = 1;
@@ -102,7 +102,6 @@ export function createBearPicnic({ openModal, dialogContent, icon, names, speak,
         submit.hidden = true;
         feedback.textContent = `刚刚好！${target} 块小饼干，小熊收到你的心意啦！`;
         feedback.classList.add('success');
-        onLearn([target]);
         chime(true);
         celebrate();
         speak(`刚刚好，${names[target - 1]}块小饼干。小熊谢谢你！`);

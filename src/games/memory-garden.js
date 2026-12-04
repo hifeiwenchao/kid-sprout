@@ -9,7 +9,7 @@ const shuffled = values => {
   return result;
 };
 
-export function createMemoryGarden({ openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate, onLearn, complete, setCleanup }) {
+export function createMemoryGarden({ openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate, complete, setCleanup }) {
   let round = 1;
   let cards = [];
   let flipped = [];
@@ -87,7 +87,6 @@ export function createMemoryGarden({ openModal, dialogContent, icon, fruitIcon, 
       });
       flipped = [];
       matches++;
-      onLearn([card.value]);
       chime(true);
       feedback.textContent = matches === 3 ? '三对朋友都找到啦，你的记性真棒！' : `找到啦！数字 ${card.value} 和${names[card.value - 1]}颗星星是一对`;
       feedback.classList.add('success');

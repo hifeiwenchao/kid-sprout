@@ -42,11 +42,6 @@ export function createAlphabetCourse(env) {
   let pageRoot;
   let boundHandler;
 
-  function markLearned(id) {
-    onLearn(id);
-    refreshProgress();
-  }
-
   function refreshProgress() {
     if (!pageRoot) return;
     const count = ALPHABET.filter(letter => learned.has(letter.id)).length;
@@ -102,6 +97,8 @@ export function createAlphabetCourse(env) {
     const soundOn = isSoundEnabled();
     const tracingOptions = { groupId: 'alphabet', character: letter.uppercase + letter.lowercase };
     const memoryScene = getAlphabetMemoryScene(letter.id);
+    const nextLabel = index === 25 ? '和字母一起玩' : `认识 ${ALPHABET[index + 1].id}`;
+    const nextMarkup = `${nextLabel} ${icon('arrow', 18)}`;
     openModal(`
       <span class="modal-kicker">英文字母 · 第 ${index + 1} / 26 位朋友</span>
       <h2 id="dialog-title">你好，我是字母 <span lang="en">${letter.id}</span></h2>
@@ -111,13 +108,12 @@ export function createAlphabetCourse(env) {
       <p class="alphabet-speech-note" id="alphabet-speech-status" role="status">${soundOn ? '听到的是字母的名字。点单词旁的小喇叭，还能听英文单词。' : '声音已关闭，仍然可以看卡片学习。想听英文，点“开启声音听字母名”。'}</p>
       ${renderMemoryScene(memoryScene)}
       ${renderLessonTracing(tracingOptions)}
-      <div class="alphabet-lesson-actions"><button class="button secondary" id="alphabet-previous" ${index === 0 ? 'disabled' : ''}>上一位朋友</button><button class="button primary" id="alphabet-next">${index === 25 ? '和字母一起玩' : `认识 ${ALPHABET[index + 1].id}`} ${icon('arrow', 18)}</button></div>
+      <div class="alphabet-lesson-actions"><button class="button secondary" id="alphabet-previous" ${index === 0 ? 'disabled' : ''}>上一位朋友</button><button class="button primary" id="alphabet-next">${learned.has(letter.id) ? nextMarkup : `完成这一课 ${icon('check', 18)}`}</button></div>
     `, 'alphabet-modal alphabet-lesson-modal');
     let active = true;
     const memory = createMemoryScene(dialogContent.querySelector('[data-memory-scene]'));
     const tracing = createLessonTracing(dialogContent.querySelector('[data-lesson-tracing]'), tracingOptions);
     setCleanup(() => { active = false; memory.destroy(); tracing.destroy(); stopSpeech(); });
-    markLearned(letter.id);
     dialogContent.querySelector('#alphabet-letter-speak').onclick = () => {
       if (!active) return;
       playEnglish(letter.id, true);
@@ -131,8 +127,15 @@ export function createAlphabetCourse(env) {
       if (!playEnglish(letter.word)) dialogContent.querySelector('#alphabet-speech-status').textContent = '声音已关闭。可以先看卡片，想听单词请点“开启声音听字母名”。';
     };
     dialogContent.querySelector('#alphabet-previous').onclick = () => { if (active && index > 0) openLesson(ALPHABET[index - 1].id); };
-    dialogContent.querySelector('#alphabet-next').onclick = () => {
+    const next = dialogContent.querySelector('#alphabet-next');
+    next.onclick = () => {
       if (!active) return;
+      if (!learned.has(letter.id)) {
+        onLearn(letter.id);
+        next.innerHTML = nextMarkup;
+        chime(true);
+        return;
+      }
       if (index === 25) startGame('match');
       else openLesson(ALPHABET[index + 1].id);
     };
@@ -188,7 +191,6 @@ export function createAlphabetCourse(env) {
           }
           feedback.textContent = type === 'match' ? `配对成功！${letter.uppercase} 和 ${letter.lowercase} 是好朋友。` : type === 'order' ? `排好啦，字母 ${round.target} 找到自己的位置了！` : `听对啦！这位朋友是 ${round.target}。`;
           feedback.classList.add('success');
-          markLearned(round.target);
           chime(true);
           celebrate();
           if (isSoundEnabled()) speakEnglish(round.target);

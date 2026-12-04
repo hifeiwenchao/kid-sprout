@@ -75,6 +75,9 @@ export function createPinyinCourse(env) {
     env.setCleanup?.(() => { alive = false; memory?.destroy(); env.stopSpeech?.(); });
     const content = env.dialogContent;
     const feedback = content.querySelector('[data-pinyin-lesson-feedback]');
+    const finish = content.querySelector('[data-pinyin-finish]');
+    const nextLabel = lesson.number < 14 ? '认识下一课 →' : '继续复习 →';
+    if (env.learned.has(lesson.id)) finish.textContent = nextLabel;
     function showSymbol(symbol) {
       if (!alive) return;
       memory?.destroy();
@@ -94,21 +97,18 @@ export function createPinyinCourse(env) {
     }
     content.querySelectorAll('[data-pinyin-symbol]').forEach(button => button.onclick = () => showSymbol(button.dataset.pinyinSymbol));
     content.querySelector('[data-pinyin-prev]').onclick = () => openLesson(`lesson-${lesson.number - 1}`);
-    let finished = false;
-    content.querySelector('[data-pinyin-finish]').onclick = () => {
+    finish.onclick = () => {
       if (!alive) return;
-      if (finished) {
+      if (env.learned.has(lesson.id)) {
         openLesson(lesson.number < 14 ? `lesson-${lesson.number + 1}` : undefined);
         return;
       }
-      finished = true;
       env.onLearn?.(lesson.id);
-      refreshProgress();
       env.chime?.(true);
       env.celebrate?.();
       feedback.textContent = `第${lesson.number}课的小叶子收好啦！${lesson.number === 14 ? '最后一课也读过啦，还可以回头多读几遍。' : '再读一遍，或去认识下一课吧。'}`;
       feedback.classList.add('success');
-      content.querySelector('[data-pinyin-finish]').textContent = lesson.number < 14 ? '认识下一课 →' : '继续复习 →';
+      finish.textContent = nextLabel;
       say('真棒，收下一片拼音小叶子！');
     };
     showSymbol(selected);
@@ -166,7 +166,9 @@ export function createPinyinCourse(env) {
         content.querySelectorAll('[data-pinyin-answer]').forEach(choice => { choice.disabled = true; });
         feedback.textContent = `答对啦！${round.explanation}`;
         feedback.classList.add('success');
-        content.querySelector('[data-pinyin-next]').hidden = false;
+        const next = content.querySelector('[data-pinyin-next]');
+        next.hidden = false;
+        next.focus({ preventScroll: true });
         env.chime?.(true);
         env.celebrate?.();
         say('答对啦！真棒！');

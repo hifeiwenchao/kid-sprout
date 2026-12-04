@@ -7,7 +7,7 @@ import { createBearPicnic } from './games/bear-picnic.js';
 import { createLittleDrum } from './games/little-drum.js';
 import { createFruitCounter } from './games/fruit-counter.js';
 import './games/new-game-cards.css';
-import { renderLearningHub } from './learning-hub.js';
+import { renderGamesPage, renderLearningHub } from './learning-hub.js';
 import { GAME_CATALOG, filterGames } from './game-catalog.js';
 import { renderGameCard, renderSubjectGames } from './game-cards.js';
 import { NUMBER_EXTRA_GAMES, buildNumberExtraRounds } from './games/number-extras.js';
@@ -15,16 +15,10 @@ import { PINYIN_EXTRA_GAMES, buildPinyinExtraRounds } from './courses/pinyin-ext
 import { ALPHABET_EXTRA_GAMES, buildAlphabetExtraRounds } from './courses/alphabet-extras.js';
 import { playActivity } from './games/activity-player.js';
 import { restoreLearningProgress, serializeLearningProgress, viewFromHash, restoreRecentGames, rememberGame } from './hub-state.js';
-import { renderPinyinPage, createPinyinCourse, PINYIN_PROGRESS_IDS } from './courses/pinyin.js';
-import { renderAlphabetPage, createAlphabetCourse } from './courses/alphabet.js';
+import { PINYIN_PROGRESS_IDS } from './courses/pinyin-data.js';
 import { ALPHABET_PROGRESS_IDS } from './courses/alphabet-data.js';
-import './courses/pinyin.css';
-import './courses/alphabet.css';
 import './learning-hub.css';
 import { createSpeechPlayer } from './speech.js';
-import { createDrawingBoard } from './drawing-board.js';
-import { renderDrawingBoard } from './drawing-board-view.js';
-import './drawing-board.css';
 import { NUMBER_VALUES, numberName, restoreNumberProgress, nextNumberToLearn, zeroBasketExample } from './courses/number-data.js';
 import './courses/number-zero.css';
 import { renderLessonTracing, createLessonTracing } from './courses/lesson-tracing.js';
@@ -103,7 +97,7 @@ const saveLearning = () => { try { localStorage.setItem('sprout-learning', seria
 let pinyinCourse;
 let alphabetCourse;
 
-const numbersPage = `<header class="hub-page-heading"><span class="hub-eyebrow">01 / NUMBER GARDEN</span><h1 id="number-page-title" tabindex="-1">和数字，交个朋友 <span>🌱</span></h1><p>从 0 到 10，听一听、数一数、玩一玩。每一个小发现，都值得一颗星星。</p><button class="button secondary" data-action="song">${icon('music', 18)}听首数字儿歌</button></header>
+const renderNumbersPage = () => `<header class="hub-page-heading"><span class="hub-eyebrow">01 / NUMBER GARDEN</span><h1 id="number-page-title" tabindex="-1">和数字，交个朋友 <span>🌱</span></h1><p>从 0 到 10，听一听、数一数、玩一玩。每一个小发现，都值得一颗星星。</p><button class="button secondary" data-action="song">${icon('music', 18)}听首数字儿歌</button></header>
     <section class="numbers-section" id="number-cards" aria-labelledby="numbers-title">
       <div class="section-heading"><div><h2 id="numbers-title"><span class="heading-icon number-heading">123</span>认识数字 <span class="latin">0–10</span></h2><p>点一点小卡片，听听数字的声音</p></div><span class="section-aside">每一个数字，都是新朋友 <span>✧</span></span></div>
       <div class="number-grid">${NUMBER_VALUES.map(n => `<button class="number-card color-${Math.max(0, n - 1)}" data-number="${n}" aria-label="认识数字 ${n}，${numberName(n)}"><span class="card-top"><span class="chinese-number">${numberName(n)}</span><span class="card-speaker">${icon('sound', 16)}</span></span><span class="big-number">${n}</span><span class="counting-icons">${n === 0 ? `<span class="zero-card-basket">${emptyBasket()}<span>一个也没有</span></span>` : Array.from({length: n}, () => fruitIcon(n - 1)).join('')}</span><span class="learned-indicator" aria-label="已认识">${icon('check', 11)}</span></button>`).join('')}</div>
@@ -111,7 +105,7 @@ const numbersPage = `<header class="hub-page-heading"><span class="hub-eyebrow">
     </section>
     ${renderSubjectGames('numbers', icon)}
 `;
-document.querySelector('#app').innerHTML = renderLearningHub({ icon, visits: state.visits, numbersPage, pinyinPage: renderPinyinPage(), alphabetPage: renderAlphabetPage(), drawingPage: renderDrawingBoard({ icon }) });
+document.querySelector('#app').innerHTML = renderLearningHub({ icon, visits: state.visits });
 
 const dialog = document.querySelector('#activity-dialog');
 const dialogContent = document.querySelector('#dialog-content');
@@ -120,6 +114,7 @@ let activeSong = false;
 let toastTimer;
 let game = null;
 let cleanupActivity = null;
+let modalRequest = 0;
 
 function toast(message) {
   document.querySelector('#toast').textContent = message;
@@ -161,6 +156,7 @@ function stopActivity() {
   cleanupActivity?.(); cleanupActivity = null;
 }
 function openModal(html, className = '') {
+  modalRequest++;
   stopActivity();
   dialog.className = className;
   dialogContent.innerHTML = html;
@@ -192,10 +188,18 @@ function updateProgress() {
   document.querySelector('[data-continue-label="alphabet"]').textContent = nextLetter ? `下一位朋友：字母 ${nextLetter}` : 'A–Z 都认识啦，再复习一下吧';
   pinyinCourse?.refreshProgress();
   alphabetCourse?.refreshProgress();
-  document.querySelector('#progress-count').textContent = `${count} / ${NUMBER_VALUES.length}`;
-  document.querySelector('#learning-message').textContent = count === NUMBER_VALUES.length ? '真棒！11 个数字朋友都认识你啦！' : count ? `真棒！你已经认识 ${count} 个数字朋友啦` : '收集你的数字小星星，开始第一步吧！';
-  document.querySelectorAll('[data-progress]').forEach(el => el.classList.toggle('filled', state.learned.has(Number(el.dataset.progress))));
-  document.querySelectorAll('[data-number]').forEach(el => el.classList.toggle('learned', state.learned.has(Number(el.dataset.number))));
+  const numbers = document.querySelector('#numbers');
+  if (numbers.childElementCount) {
+    numbers.querySelector('#progress-count').textContent = `${count} / ${NUMBER_VALUES.length}`;
+    numbers.querySelector('#learning-message').textContent = count === NUMBER_VALUES.length ? '真棒！11 个数字朋友都认识你啦！' : count ? `真棒！你已经认识 ${count} 个数字朋友啦` : '收集你的数字小星星，开始第一步吧！';
+    numbers.querySelectorAll('[data-progress]').forEach(el => el.classList.toggle('filled', state.learned.has(Number(el.dataset.progress))));
+    numbers.querySelectorAll('[data-number]').forEach(button => {
+      const number = Number(button.dataset.number);
+      const learned = state.learned.has(number);
+      button.classList.toggle('learned', learned);
+      button.setAttribute('aria-label', `认识数字 ${number}，${numberName(number)}${learned ? '，已完成' : ''}`);
+    });
+  }
   const soundButton = document.querySelector('#sound-toggle');
   soundButton.innerHTML = icon(state.sound ? 'sound' : 'mute', 21);
   soundButton.setAttribute('aria-label', state.sound ? '关闭声音' : '开启声音');
@@ -211,11 +215,29 @@ function celebrate() {
   setTimeout(() => { container.innerHTML = ''; }, 2000);
 }
 
+function numberLessonAction(number, nextLabel) {
+  const learned = state.learned.has(number);
+  return `<button type="button" class="button primary" data-modal-action="next">${learned ? nextLabel + icon('arrow', 17) : '完成这一课 ' + icon('check', 17)}</button>`;
+}
+
+function bindNumberLessonAction(number, nextLabel, nextLesson) {
+  const button = dialogContent.querySelector('[data-modal-action="next"]');
+  button.onclick = () => {
+    if (state.learned.has(number)) {
+      nextLesson();
+      return;
+    }
+    state.learned.add(number);
+    updateProgress();
+    button.innerHTML = nextLabel + icon('arrow', 17);
+    chime(true);
+    speak(`真棒！你认识数字${numberName(number)}啦！`);
+    if (state.learned.size === NUMBER_VALUES.length) celebrate();
+  };
+}
+
 function showZero() {
-  const wasNew = !state.learned.has(0);
-  state.learned.add(0);
-  updateProgress();
-  openModal(`<span class="modal-kicker">认识一位新朋友</span><h2 id="dialog-title">你好，我是数字零！</h2><div class="lesson-number-value" aria-label="数字 0">0</div><p class="modal-subtitle">一个也没有，可以用 0 表示。</p><div class="zero-basket-scene"><div id="zero-basket-picture">${emptyBasket()}</div><strong id="zero-basket-count">0 个苹果</strong><p id="zero-basket-explanation" role="status">${zeroBasketExample(false).explanation}</p><button type="button" id="zero-basket-toggle" class="button secondary">${zeroBasketExample(false).action}</button></div>${renderMemoryScene(getNumberMemoryScene(0))}${renderLessonTracing({ groupId: 'numbers', character: '0' })}<div class="zero-lesson-actions"><button type="button" class="button secondary" data-modal-action="repeat">${icon('sound', 17)}再听一遍</button><button type="button" class="button primary" id="zero-practice">找一找空书架${icon('arrow', 17)}</button></div><div class="zero-lesson-actions"><button type="button" class="button secondary" data-modal-action="next">认识数字 1${icon('arrow', 17)}</button></div><p class="modal-footnote">数字排排队：0 在 1 的前面。试试放入苹果，再把它拿走。</p>`, 'number-modal zero-modal');
+  openModal(`<span class="modal-kicker">认识一位新朋友</span><h2 id="dialog-title">你好，我是数字零！</h2><div class="lesson-number-value" aria-label="数字 0">0</div><p class="modal-subtitle">一个也没有，可以用 0 表示。</p><div class="zero-basket-scene"><div id="zero-basket-picture">${emptyBasket()}</div><strong id="zero-basket-count">0 个苹果</strong><p id="zero-basket-explanation" role="status">${zeroBasketExample(false).explanation}</p><button type="button" id="zero-basket-toggle" class="button secondary">${zeroBasketExample(false).action}</button></div>${renderMemoryScene(getNumberMemoryScene(0))}${renderLessonTracing({ groupId: 'numbers', character: '0' })}<div class="zero-lesson-actions"><button type="button" class="button secondary" data-modal-action="repeat">${icon('sound', 17)}再听一遍</button><button type="button" class="button primary" id="zero-practice">找一找空书架${icon('arrow', 17)}</button></div><div class="zero-lesson-actions">${numberLessonAction(0, '认识数字 1')}</div><p class="modal-footnote">数字排排队：0 在 1 的前面。试试放入苹果，再把它拿走。</p>`, 'number-modal zero-modal');
   const tracing = createLessonTracing(dialogContent.querySelector('[data-lesson-tracing]'), { groupId: 'numbers', character: '0' });
   const memory = createMemoryScene(dialogContent.querySelector('[data-memory-scene]'));
   cleanupActivity = () => { tracing.destroy(); memory.destroy(); };
@@ -231,35 +253,36 @@ function showZero() {
     speak(example.speech);
   };
   dialogContent.querySelector('[data-modal-action="repeat"]').onclick = () => speak('零，一个也没有，用零表示。数字零在数字一的前面。');
-  dialogContent.querySelector('[data-modal-action="next"]').onclick = () => showNumber(1);
+  bindNumberLessonAction(0, '认识数字 1', () => showNumber(1));
   dialogContent.querySelector('#zero-practice').onclick = () => {
     const activity = NUMBER_EXTRA_GAMES.find(item => item.type === 'zero-shelves');
     playActivity(extraGameEnvironment, activity, buildNumberExtraRounds);
   };
   speak('零，一个也没有，用零表示。篮子里一个苹果也没有，就是零个苹果。');
-  if (wasNew && state.learned.size === NUMBER_VALUES.length) celebrate();
 }
 
 function showNumber(n) {
   if (n === 0) { showZero(); return; }
-  const wasNew = !state.learned.has(n);
-  state.learned.add(n); updateProgress();
-  openModal(`<span class="modal-kicker">认识一位新朋友</span><h2 id="dialog-title">你好，我是数字${names[n - 1]}！</h2><div class="lesson-number-value" aria-label="数字 ${n}">${n}</div><p class="modal-subtitle">${names[n - 1]}${units[n - 1]}${fruits[n - 1]}，一起数一数</p><div class="modal-fruits">${Array.from({length:n}, (_, i) => `<button class="count-fruit" data-count="${i + 1}" aria-pressed="false" aria-label="第 ${i + 1} ${units[n - 1]}${fruits[n - 1]}">${fruitIcon(n - 1)}<small>${i + 1}</small></button>`).join('')}</div><p class="game-feedback" data-lesson-count-feedback role="status">点一点水果，一个一个数。</p>${renderMemoryScene(getNumberMemoryScene(n))}${renderLessonTracing({ groupId: 'numbers', character: String(n) })}<div class="modal-actions"><button class="button secondary" data-modal-action="repeat">${icon('sound',18)}再听一遍</button><button class="button primary" data-modal-action="next">${n === 10 ? '和数字一起玩' : '下一个朋友'}${icon('arrow',18)}</button></div><p class="modal-footnote">试着点一点每${units[n - 1]}${fruits[n - 1]}吧</p>`, 'number-modal');
+  const nextLabel = n === 10 ? '和数字一起玩' : '下一个朋友';
+  openModal(`<span class="modal-kicker">认识一位新朋友</span><h2 id="dialog-title">你好，我是数字${names[n - 1]}！</h2><div class="lesson-number-value" aria-label="数字 ${n}">${n}</div><p class="modal-subtitle">${names[n - 1]}${units[n - 1]}${fruits[n - 1]}，一起数一数</p><div class="modal-fruits">${Array.from({length:n}, (_, i) => `<button class="count-fruit" data-count="${i + 1}" aria-pressed="false" aria-label="第 ${i + 1} ${units[n - 1]}${fruits[n - 1]}">${fruitIcon(n - 1)}<small aria-hidden="true">&nbsp;</small></button>`).join('')}</div><p class="game-feedback" data-lesson-count-status role="status">点一点水果，一个一个数。</p>${renderMemoryScene(getNumberMemoryScene(n))}${renderLessonTracing({ groupId: 'numbers', character: String(n) })}<div class="modal-actions"><button class="button secondary" data-modal-action="repeat">${icon('sound',18)}再听一遍</button>${numberLessonAction(n, nextLabel)}</div><p class="modal-footnote">试着点一点每${units[n - 1]}${fruits[n - 1]}吧</p>`, 'number-modal');
   const tracing = createLessonTracing(dialogContent.querySelector('[data-lesson-tracing]'), { groupId: 'numbers', character: String(n) });
   const memory = createMemoryScene(dialogContent.querySelector('[data-memory-scene]'));
   cleanupActivity = () => { tracing.destroy(); memory.destroy(); };
   speak(`${names[n - 1]}，数字${names[n - 1]}。${names[n - 1]}${units[n - 1]}${fruits[n - 1]}`);
-  if (wasNew && state.learned.size === NUMBER_VALUES.length) celebrate();
   const countFruit = createFruitCounter();
-  dialogContent.querySelectorAll('[data-count]').forEach(button => button.addEventListener('click', () => {
-    const count = countFruit(button.dataset.count);
-    button.classList.add('counted');
-    button.setAttribute('aria-pressed', 'true');
-    dialogContent.querySelector('[data-lesson-count-feedback]').textContent = `已经数过 ${count} ${units[n - 1]}${fruits[n - 1]}`;
-    speak(names[count - 1]);
-  }));
+  const countStatus = dialogContent.querySelector('[data-lesson-count-status]');
+  dialogContent.querySelectorAll('[data-count]').forEach(button => {
+    button.onclick = () => {
+      const counted = countFruit(button.dataset.count);
+      if (!button.classList.contains('counted')) button.querySelector('small').textContent = counted;
+      button.classList.add('counted');
+      button.setAttribute('aria-pressed', 'true');
+      countStatus.textContent = `已经数了 ${counted} ${units[n - 1]}${fruits[n - 1]}。`;
+      speak(numberName(counted));
+    };
+  });
   dialogContent.querySelector('[data-modal-action="repeat"]').onclick = () => speak(`数字${names[n - 1]}，${names[n - 1]}${units[n - 1]}${fruits[n - 1]}`);
-  dialogContent.querySelector('[data-modal-action="next"]').onclick = () => n < 10 ? showNumber(n + 1) : startGame('count');
+  bindNumberLessonAction(n, nextLabel, () => n < 10 ? showNumber(n + 1) : startGame('count'));
 }
 
 const rhyme = ['零像鸡蛋圆溜溜，一个也没有就是零', '一像铅笔细又长', '二像小鸭水上漂', '三像耳朵听声音', '四像小旗迎风飘', '五像秤钩来买菜', '六像口哨嘟嘟响', '七像镰刀割青草', '八像葫芦扭扭腰', '九像气球天上飞', '一零手拉手就是十'];
@@ -318,7 +341,6 @@ function showGameRound() {
       speak(feedback.textContent); return;
     }
     game.locked = true; el.classList.add('correct');
-    state.learned.add(n); updateProgress();
     feedback.textContent = ['太棒啦，你找对了！', '小小脑袋，真聪明！', '答对啦，送你一颗小星星！'][Math.floor(Math.random()*3)];
     feedback.classList.add('success');
     chime(true); speak(`答对啦，是${numberName(n)}！`); celebrate();
@@ -363,9 +385,9 @@ function showTrace(n = 0) {
   document.querySelectorAll('[data-trace]').forEach(el => el.onclick = () => showTrace(Number(el.dataset.trace)));
   document.querySelector('#finish-trace').onclick = () => {
     if (!painted) { toast('先在数字上描一描，再点「我画好啦」哦'); return; }
-    state.learned.add(n); updateProgress(); celebrate(); chime(true);
+    celebrate(); chime(true);
     speak(`画得真棒！这是数字${numberName(n)}`);
-    toast(`数字${numberName(n)}收集成功，你真棒！`);
+    toast(`数字${numberName(n)}描好了，你真棒！`);
     const button=document.querySelector('#finish-trace');
     button.innerHTML=`下一个数字${icon('arrow',18)}`;
     button.onclick=()=>showTrace(n === 10 ? 0 : n+1);
@@ -406,7 +428,6 @@ function showParents() {
 
 const extraGameEnvironment = {
   openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate,
-  onLearn(numbers) { numbers.forEach(n => state.learned.add(n)); updateProgress(); },
   complete: completeExtraGame,
   setCleanup(fn) { cleanupActivity = fn; },
   isSoundEnabled: () => state.sound,
@@ -427,12 +448,6 @@ function courseEnvironment(subject) {
     onLearn(id) { learning[subject].add(id); saveLearning(); updateProgress(); },
   };
 }
-pinyinCourse = createPinyinCourse(courseEnvironment('pinyin'));
-alphabetCourse = createAlphabetCourse(courseEnvironment('alphabet'));
-pinyinCourse.bind(document.querySelector('#pinyin'));
-alphabetCourse.bind(document.querySelector('#alphabet'));
-const drawingBoard = createDrawingBoard(document.querySelector('#drawing'), { toast });
-
 const actions = {
   explore: () => showNumber(nextNumberToLearn(state.learned) ?? 0),
   song: showSong, count: () => startGame('count'), find: () => startGame('find'), trace: () => showTrace(), parents: showParents, achievements: showAchievements,
@@ -440,30 +455,100 @@ const actions = {
   train: adventures.train, compare: adventures.compare, memory: memoryGarden,
   balloons: balloonParty, picnic: bearPicnic, drum: littleDrum,
 };
-document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>actions[el.dataset.action]?.()));
-document.querySelectorAll('[data-number]').forEach(el=>el.addEventListener('click',()=>showNumber(Number(el.dataset.number))));
 const pageNames = { home: '探索首页', numbers: '数字乐园', pinyin: '拼音天地', alphabet: '字母森林', drawing: '小小画板', games: '游戏大厅' };
-function showView(view, focus = true) {
-  drawingBoard.deactivate();
+const mounted = new Set(['home']);
+const pageMounts = new Map();
+const courseLoads = {};
+let drawingBoard;
+let navigation = 0;
+
+function loadCourse(subject) {
+  if (courseLoads[subject]) return courseLoads[subject];
+  const env = courseEnvironment(subject);
+  const load = subject === 'pinyin'
+    ? Promise.all([import('./courses/pinyin.js'), import('./courses/pinyin.css')]).then(([module]) => {
+      pinyinCourse = module.createPinyinCourse(env);
+      return { controller: pinyinCourse, render: module.renderPinyinPage };
+    })
+    : Promise.all([import('./courses/alphabet.js'), import('./courses/alphabet.css')]).then(([module]) => {
+      alphabetCourse = module.createAlphabetCourse(env);
+      return { controller: alphabetCourse, render: module.renderAlphabetPage };
+    });
+  courseLoads[subject] = load.catch(error => {
+    delete courseLoads[subject];
+    throw error;
+  });
+  return courseLoads[subject];
+}
+
+async function mountPage(view, page) {
+  if (view === 'numbers') {
+    page.innerHTML = renderNumbersPage();
+    updateProgress();
+  } else if (view === 'games') {
+    page.innerHTML = renderGamesPage(icon);
+    renderRecentGames();
+    bindGameFilters();
+    updateGameFilters();
+  } else if (view === 'drawing') {
+    const [board, layout] = await Promise.all([
+      import('./drawing-board.js'), import('./drawing-board-view.js'), import('./drawing-board.css'),
+    ]);
+    page.innerHTML = layout.renderDrawingBoard({ icon });
+    drawingBoard = board.createDrawingBoard(page, { toast });
+  } else {
+    const { controller, render } = await loadCourse(view);
+    page.innerHTML = render();
+    controller.bind(page);
+  }
+  mounted.add(view);
+}
+
+async function showView(view, focus = true) {
+  const request = ++navigation;
+  modalRequest++;
+  drawingBoard?.deactivate();
   closeModal();
-  document.querySelectorAll('[data-page]').forEach(el => { el.hidden = el.dataset.page !== view; });
-  if (view === 'drawing') drawingBoard.activate();
-  document.querySelectorAll('[data-nav]').forEach(el => {
-    const selected = el.dataset.nav === view;
-    el.classList.toggle('active', selected);
-    if (selected) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  const page = document.getElementById(view);
+  document.querySelectorAll('[data-page]').forEach(section => { section.hidden = section !== page; });
+  document.querySelectorAll('[data-nav]').forEach(link => {
+    const selected = link.dataset.nav === view;
+    link.classList.toggle('active', selected);
+    if (selected) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
   document.querySelector('#current-page-label').textContent = pageNames[view];
   document.title = `${pageNames[view]} · 萌呀启蒙`;
   window.scrollTo({ top: 0, behavior: 'instant' });
-  if (focus) {
-    const heading = document.querySelector(`[data-page="${view}"] h1, [data-page="${view}"] h2`);
-    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+
+  if (!mounted.has(view)) {
+    if (!pageMounts.has(view)) {
+      page.innerHTML = '<p role="status">正在加载…</p>';
+      pageMounts.set(view, mountPage(view, page));
+    }
+    try {
+      await pageMounts.get(view);
+    } catch {
+      if (request === navigation) {
+        page.innerHTML = '<p role="status">页面暂时无法加载。<button type="button" data-retry-page>重新加载</button></p>';
+        if (focus) page.querySelector('[data-retry-page]').focus();
+      }
+      return false;
+    } finally {
+      pageMounts.delete(view);
+    }
   }
+
+  if (request !== navigation) return false;
+  if (view === 'drawing') drawingBoard.activate();
+  if (focus) requestAnimationFrame(() => {
+    if (request === navigation && !dialog.open) page.querySelector('h1')?.focus({ preventScroll: true });
+  });
+  return true;
 }
+
 function navigate(view) {
   if (location.hash !== `#${view}`) history.pushState(null, '', `#${view}`);
-  showView(view);
+  return showView(view);
 }
 document.querySelector('.skip-link').addEventListener('click', event => {
   event.preventDefault();
@@ -476,30 +561,45 @@ document.querySelectorAll('a[href^="#"]').forEach(link => {
   link.addEventListener('click', event => { event.preventDefault(); navigate(view); });
 });
 window.addEventListener('hashchange', () => showView(viewFromHash(location.hash)));
-document.querySelectorAll('[data-continue]').forEach(button => button.onclick = () => {
-  const subject = button.dataset.continue;
-  navigate(subject);
-  if (subject === 'numbers') actions.explore();
-  if (subject === 'pinyin') pinyinCourse.openLesson();
-  if (subject === 'alphabet') alphabetCourse.openLesson();
+document.querySelector('#app').addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.hasAttribute('data-retry-page')) { location.reload(); return; }
+  if (button.dataset.action) {
+    actions[button.dataset.action]?.();
+  }
+  if (button.hasAttribute('data-number')) showNumber(Number(button.dataset.number));
+  if (button.dataset.continue) {
+    const subject = button.dataset.continue;
+    const destination = navigate(subject);
+    const request = modalRequest;
+    if (await destination && request === modalRequest) {
+      if (subject === 'numbers') actions.explore();
+      if (subject === 'pinyin') pinyinCourse.openLesson();
+      if (subject === 'alphabet') alphabetCourse.openLesson();
+    }
+  }
+  if (button.dataset.play) await startCatalogGame(button.dataset.play);
 });
+
 const gameIds = GAME_CATALOG.map(game => `${game.subject}:${game.type}`);
 let recentRaw;
 try { recentRaw = localStorage.getItem('sprout-recent-games'); } catch {}
 let recentGames = restoreRecentGames(recentRaw, gameIds);
 function renderRecentGames() {
   const list = document.querySelector('#recent-games-list');
+  if (!list) return;
   const focusedID = list.contains(document.activeElement) ? document.activeElement.dataset.play : null;
   list.innerHTML = recentGames.map(id => GAME_CATALOG.find(game => `${game.subject}:${game.type}` === id)).map(game => renderGameCard(game, icon)).join('');
   document.querySelector('#recent-games').hidden = recentGames.length === 0;
   if (focusedID) list.querySelector(`[data-play="${focusedID}"]`)?.focus({ preventScroll: true });
 }
-renderRecentGames();
-document.querySelector('#app').addEventListener('click', event => {
-  const button = event.target.closest('[data-play]');
-  if (!button || !gameIds.includes(button.dataset.play)) return;
-  const [subject, type] = button.dataset.play.split(':');
-  recentGames = rememberGame(recentGames, button.dataset.play, gameIds);
+
+async function startCatalogGame(key) {
+  if (!gameIds.includes(key)) return;
+  const request = ++modalRequest;
+  const [subject, type] = key.split(':');
+  recentGames = rememberGame(recentGames, key, gameIds);
   try { localStorage.setItem('sprout-recent-games', JSON.stringify(recentGames)); } catch {}
   renderRecentGames();
   const builders = { numbers: buildNumberExtraRounds, pinyin: buildPinyinExtraRounds, alphabet: buildAlphabetExtraRounds };
@@ -507,9 +607,14 @@ document.querySelector('#app').addEventListener('click', event => {
   const extra = extraGames[subject]?.find(game => game.type === type);
   if (extra) return playActivity({ ...extraGameEnvironment, speakEnglish: (text, onend) => speak(text, onend, 'en-US') }, extra, builders[subject]);
   if (subject === 'numbers') actions[type]?.();
-  if (subject === 'pinyin') pinyinCourse.startGame(type);
-  if (subject === 'alphabet') alphabetCourse.startGame(type);
-});
+  if (subject === 'numbers') return;
+  try {
+    const { controller } = await loadCourse(subject);
+    if (request === modalRequest) controller.startGame(type);
+  } catch {
+    if (request === modalRequest) toast('游戏暂时无法加载，请再试一次');
+  }
+}
 let gameSubject = 'all';
 function updateGameFilters() {
   const filtered = new Set(filterGames({ subject: gameSubject, category: document.querySelector('#game-goal').value, query: document.querySelector('#game-search').value }).map(game => `${game.subject}:${game.type}`));
@@ -529,17 +634,18 @@ function updateGameFilters() {
   document.querySelector('#game-filter-status').textContent = `${filtered.size} 个游戏，选一个开始吧`;
   document.querySelector('#game-empty').hidden = filtered.size !== 0;
 }
-document.querySelectorAll('[data-game-filter]').forEach(button => button.onclick = () => { gameSubject = button.dataset.gameFilter; updateGameFilters(); });
-document.querySelector('#game-search').addEventListener('input', updateGameFilters);
-document.querySelector('#game-goal').addEventListener('change', updateGameFilters);
-document.querySelector('#game-filter-clear').onclick = () => {
-  gameSubject = 'all';
-  document.querySelector('#game-search').value = '';
-  document.querySelector('#game-goal').value = 'all';
-  updateGameFilters();
-  document.querySelector('#game-search').focus();
-};
+function bindGameFilters() {
+  document.querySelectorAll('[data-game-filter]').forEach(button => button.onclick = () => { gameSubject = button.dataset.gameFilter; updateGameFilters(); });
+  document.querySelector('#game-search').addEventListener('input', updateGameFilters);
+  document.querySelector('#game-goal').addEventListener('change', updateGameFilters);
+  document.querySelector('#game-filter-clear').onclick = () => {
+    gameSubject = 'all';
+    document.querySelector('#game-search').value = '';
+    document.querySelector('#game-goal').value = 'all';
+    updateGameFilters();
+    document.querySelector('#game-search').focus();
+  };
+}
 document.querySelector('#sound-toggle').onclick = () => { state.sound=!state.sound; if (!state.sound) stopActivity(); updateProgress(); toast(state.sound?'声音已开启，听听新朋友的声音吧':'声音已关闭'); };
 updateProgress();
-updateGameFilters();
 showView(viewFromHash(location.hash), false);

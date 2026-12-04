@@ -186,33 +186,6 @@
   .drawing-toolbar-divider { display: none; }
 }
 
-.drawing-home-entry { display: flex; align-items: center; gap: 24px; margin-top: 20px; padding: 23px 28px; border: 1px solid #e9dfcc; border-radius: 20px; background: #faf4e8; color: #6d795d; transition: transform .2s, border-color .2s; }
-.drawing-home-entry:hover { transform: translateY(-3px); border-color: #cbb68e; }
-.drawing-home-art { display: flex; align-items: center; justify-content: center; position: relative; width: 72px; height: 68px; flex-shrink: 0; border-radius: 16px; background: #fffdf6; color: #c4a16a; transform: rotate(-5deg); }
-.drawing-home-art svg { transform: rotate(-8deg); }
-.drawing-home-art i { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #a4b789; right: 8px; top: 11px; }
-.drawing-home-art i:nth-of-type(2) { background: #dca59b; right: 9px; top: 27px; }
-.drawing-home-art i:nth-of-type(3) { background: #99b8ce; right: 13px; top: 43px; }
-.drawing-home-copy { display: flex; flex-direction: column; min-width: 0; gap: 7px; }
-.drawing-home-copy small { color: #b4a17c; font-size: 8px; letter-spacing: 1.5px; }
-.drawing-home-copy strong { color: #738162; font-size: 18px; font-weight: 650; }
-.drawing-home-copy>span { color: #a29980; font-size: 11px; }
-.drawing-home-action { display: inline-flex; align-items: center; flex-shrink: 0; gap: 10px; margin-left: auto; color: #a28e62; font-size: 12px; }
-@media (max-width: 580px) {
-  .drawing-home-entry { gap: 13px; padding: 19px 15px; border-radius: 17px; }
-  .drawing-home-art { width: 52px; height: 59px; }
-  .drawing-home-art svg { width: 26px; margin-right: 7px; }
-  .drawing-home-art i { width: 6px; height: 6px; right: 7px; top: 12px; }
-  .drawing-home-art i:nth-of-type(2) { right: 6px; top: 25px; }
-  .drawing-home-art i:nth-of-type(3) { right: 8px; top: 38px; }
-  .drawing-home-copy { gap: 6px; }
-  .drawing-home-copy small { font-size: 6px; letter-spacing: .7px; }
-  .drawing-home-copy strong { font-size: 13px; line-height: 1.6; }
-  .drawing-home-copy>span { font-size: 9px; line-height: 1.6; }
-  .drawing-home-action { font-size: 0; gap: 0; }
-  .drawing-home-action svg { width: 17px; }
-}
-
 .drawing-heading-actions { display: flex; align-items: center; flex-shrink: 0; gap: 10px; }
 #drawing-fullscreen { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 45px; padding: 11px 15px; border: 1px solid #dbe3cf; border-radius: 13px; background: #f4f7ed; color: #718463; font-size: 12px; white-space: nowrap; }
 #drawing-fullscreen:hover { border-color: #b2c39f; background: #eaf1e1; }

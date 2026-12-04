@@ -144,19 +144,25 @@ object DrawingCodec {
     fun encode(strokes: List<InkStroke>): String = Gson().toJson(mapOf("version" to 1, "strokes" to strokes))
     fun encodeDocument(document:DrawingDocument):String=Gson().toJson(mapOf("version" to 1,"strokes" to document.strokes,"template" to document.template,"paperWidth" to document.paperWidth,"paperHeight" to document.paperHeight))
     fun decodeDocument(raw:String):DrawingDocument {
-        val obj=parseObject(raw)
-        val template=runCatching{obj?.get("template")?.asString?.takeIf{it.matches(Regex("numbers:(10|[0-9])|alphabet:[A-Z][a-z]"))}}.getOrNull()
-        val strokes=decode(raw)
-        val width=obj?.get("paperWidth").integer()?.takeIf{it==1000L}?.toInt()?:1000
+        val obj = requireNotNull(parseObject(raw)) { "Invalid drawing document" }
+        require(obj["version"].integer() == 1L) { "Unsupported drawing version" }
+        val items = requireNotNull(obj["strokes"]?.takeIf { it.isJsonArray }?.asJsonArray) { "Missing drawing strokes" }
+        val strokes = decodeStrokes(items)
+        require(strokes.size == items.size()) { "Invalid drawing strokes" }
+        val template=runCatching{obj["template"]?.asString?.takeIf{it.matches(Regex("numbers:(10|[0-9])|alphabet:[A-Z][a-z]"))}}.getOrNull()
+        val width=obj["paperWidth"].integer()?.takeIf{it==1000L}?.toInt()?:1000
         // The first Android release used square paper. Preserve those drawings
         // until the user deliberately switches to a new tracing template.
-        val height=obj?.get("paperHeight").integer()?.takeIf{it in listOf(700L,1000L)}?.toInt()?:if(strokes.isNotEmpty())1000 else 700
+        val height=obj["paperHeight"].integer()?.takeIf{it in listOf(700L,1000L)}?.toInt()?:if(strokes.isNotEmpty())1000 else 700
         return DrawingDocument(strokes,template,width,height)
     }
     fun decode(raw: String): List<InkStroke> {
         val obj = parseObject(raw) ?: return emptyList()
         if (obj["version"].integer() != 1L) return emptyList()
         val items = obj["strokes"]?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        return decodeStrokes(items)
+    }
+    private fun decodeStrokes(items: com.google.gson.JsonArray): List<InkStroke> {
         // Keep existing valid artwork even when an older version saved more than
         // today's creation limit. DrawingHistory refuses new strokes at the limit.
         return items.mapNotNull { element ->

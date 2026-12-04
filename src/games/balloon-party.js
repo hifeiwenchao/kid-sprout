@@ -9,7 +9,7 @@ const shuffle = values => {
   return result;
 };
 
-export function createBalloonParty({ openModal, dialogContent, icon, names, speak, chime, celebrate, onLearn, complete }) {
+export function createBalloonParty({ openModal, dialogContent, icon, names, speak, chime, celebrate, complete }) {
   function start() {
     const rounds = [
       [1, 2, 3, 4, 5],
@@ -67,7 +67,6 @@ export function createBalloonParty({ openModal, dialogContent, icon, names, spea
           button.classList.add('balloon-popped');
           button.setAttribute('aria-label', `已经找到数字 ${value} 的气球`);
           popped++;
-          onLearn([value]);
           chime();
           feedback.classList.add('success');
           dialogContent.querySelector('#balloon-count').textContent = `已经找到 ${popped} / ${sequence.length} 个`;

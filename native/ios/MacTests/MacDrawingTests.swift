@@ -4,6 +4,24 @@ import XCTest
 @testable import KidSproutMac
 
 final class MacDrawingTests: XCTestCase {
+    @MainActor func testRapidEditsCoalesceAndExplicitSaveFlushesNewestDraft() async throws {
+        let url = draftURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let board = DrawingModel(storageURL: url)
+        for index in 0..<200 {
+            drawLine(board, start: CGPoint(x: index, y: 200))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        for _ in 0..<100 {
+            if FileManager.default.fileExists(atPath: url.path) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(DrawingModel(storageURL: url).strokes.count, 200)
+        board.clear()
+        board.save()
+        XCTAssertTrue(DrawingModel(storageURL: url).strokes.isEmpty)
+    }
+
     @MainActor func testTemplateSwitchClearsInkAndUndoRestoresInkAndTemplateTogether() throws {
         let url = draftURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -20,6 +38,7 @@ final class MacDrawingTests: XCTestCase {
         board.selectTemplate("alphabet:Aa")
         board.undo()
         XCTAssertEqual(board.templateID, "numbers:0")
+        board.save()
         XCTAssertEqual(DrawingModel(storageURL: url).templateID, "numbers:0")
         board.selectTemplate("alphabet:AA")
         XCTAssertEqual(board.templateID, "numbers:0")
@@ -43,6 +62,7 @@ final class MacDrawingTests: XCTestCase {
         XCTAssertEqual(marker.opacity, 0.32)
         XCTAssertEqual(marker.colorHex, "#FF00FF")
         XCTAssertEqual(marker.width, 48)
+        board.save()
         let restored = DrawingModel(storageURL: url)
         XCTAssertEqual(restored.strokes, board.strokes)
         XCTAssertNil(restored.saveError)
@@ -93,6 +113,7 @@ final class MacDrawingTests: XCTestCase {
         XCTAssertTrue(board.canRedo)
         drawLine(board, start: CGPoint(x: 300, y: 200))
         XCTAssertFalse(board.canRedo)
+        board.save()
         XCTAssertEqual(DrawingModel(storageURL: url).strokes.count, 1)
         XCTAssertEqual(board.strokes[0].points[0], DrawingPoint(x: 300, y: 200))
     }
@@ -105,6 +126,7 @@ final class MacDrawingTests: XCTestCase {
         board.width = 17
         board.erasing = true
         drawLine(board)
+        board.save()
         let restored = DrawingModel(storageURL: url)
         XCTAssertEqual(restored.strokes.count, 1)
         XCTAssertEqual(restored.strokes[0].colorIndex, 4)
@@ -147,6 +169,7 @@ final class MacDrawingTests: XCTestCase {
         board.appendPoint(CGPoint(x: CGFloat.infinity, y: 10))
         board.endStroke()
         XCTAssertEqual(board.strokes[0].points, [DrawingPoint(x: 0, y: 700), DrawingPoint(x: 1000, y: 0)])
+        board.save()
         XCTAssertEqual(DrawingModel(storageURL: url).strokes, board.strokes)
         board.beginStroke(at: CGPoint(x: CGFloat.nan, y: 4))
         board.endStroke()
@@ -214,6 +237,7 @@ final class MacDrawingTests: XCTestCase {
         let board = DrawingModel(storageURL: file.appendingPathComponent("draft.json"))
         drawLine(board)
         XCTAssertEqual(board.strokes.count, 1)
+        board.save()
         XCTAssertNotNil(board.saveError)
         XCTAssertFalse(board.exportPNG(to: file.appendingPathComponent("painting.png")))
         XCTAssertNotNil(board.exportError)

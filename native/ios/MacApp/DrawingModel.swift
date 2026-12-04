@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-struct DrawingPoint: Codable, Equatable { var x: Double; var y: Double }
-struct DrawingStroke: Codable, Equatable {
+struct DrawingPoint: Codable, Equatable, Sendable { var x: Double; var y: Double }
+struct DrawingStroke: Codable, Equatable, Sendable {
     var colorIndex: Int
     var width: Double
     var erasing: Bool
@@ -11,7 +11,7 @@ struct DrawingStroke: Codable, Equatable {
     var opacity: Double? = nil
     var eraserScale: Double? = nil
 }
-struct DrawingDraft: Codable {
+struct DrawingDraft: Codable, Sendable {
     var version: Int
     var strokes: [DrawingStroke]
     var templateID: String? = nil
@@ -38,6 +38,7 @@ struct DrawingDraft: Codable {
     @Published private(set) var exportError: String?
     @Published private(set) var revision = 0
     private let draftURL: URL
+    private let writer: DrawingDraftWriter
     private let illustrationDirectory: URL?
     private var unreadableDraft = false
     private var hasEdits = false
@@ -54,6 +55,7 @@ struct DrawingDraft: Codable {
     init(storageURL: URL? = nil, illustrationDirectory: URL? = nil) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         draftURL = storageURL ?? support.appendingPathComponent("com.feiwenchao.kidsprout.mac", isDirectory: true).appendingPathComponent("drawing-v1.json")
+        writer = DrawingDraftWriter(url: draftURL)
         self.illustrationDirectory = illustrationDirectory
         guard FileManager.default.fileExists(atPath: draftURL.path) else { return }
         do {
@@ -134,15 +136,14 @@ struct DrawingDraft: Codable {
     }
     func save() {
         guard !unreadableDraft || hasEdits else { return }
-        do {
-            try FileManager.default.createDirectory(at: draftURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if unreadableDraft {
-                let backup = draftURL.deletingLastPathComponent().appendingPathComponent("drawing-unreadable-\(UUID().uuidString).json")
-                try FileManager.default.copyItem(at: draftURL, to: backup); unreadableDraft = false
-            }
-            try JSONEncoder().encode(DrawingDraft(version: 2, strokes: strokes, templateID: templateID, showGrid: showGrid)).write(to: draftURL, options: .atomic)
-            saveError = nil
-        } catch { saveError = "草稿未能保存，画作仍在当前窗口。请检查本机存储空间后重试。" }
+        reportSave(writer.flush(draftSnapshot(), preserveOriginal: unreadableDraft))
+    }
+    private func draftSnapshot() -> DrawingDraft {
+        DrawingDraft(version: 2, strokes: strokes, templateID: templateID, showGrid: showGrid)
+    }
+    private func reportSave(_ saved: Bool) {
+        if saved { unreadableDraft = false }
+        saveError = saved ? nil : "草稿未能保存，画作仍在当前窗口。请检查本机存储空间后重试。"
     }
     func guideImage() -> CGImage? {
         guard let name = DrawingTemplateAsset.name(templateID) else { return nil }
@@ -204,7 +205,15 @@ struct DrawingDraft: Codable {
         }
         context.endTransparencyLayer(); context.restoreGState()
     }
-    private func changed() { hasEdits = true; revision += 1; save() }
+    private func changed() {
+        hasEdits = true
+        revision += 1
+        writer.schedule { [weak self] in
+            guard let self else { return }
+            let saved = await self.writer.writeLater(self.draftSnapshot(), preserveOriginal: self.unreadableDraft)
+            if !Task.isCancelled { self.reportSave(saved) }
+        }
+    }
     private static func validPoint(_ point: CGPoint) -> DrawingPoint? {
         guard point.x.isFinite, point.y.isFinite else { return nil }
         return DrawingPoint(x: min(max(point.x, 0), 1000), y: min(max(point.y, 0), 700))

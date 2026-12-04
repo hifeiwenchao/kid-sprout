@@ -2,7 +2,7 @@
 import SwiftUI
 import PencilKit
 
-private struct PencilDraft: Codable {
+private struct PencilDraft: Codable, Sendable {
     var version: Int
     var drawing: Data
     var templateID: String?
@@ -28,6 +28,7 @@ final class PersistentPKCanvasView: PKCanvasView {
     let colors = DrawingPalette.hex.map { UIColor(DrawingPalette.color($0)) }
     let colorNames = DrawingPalette.names
     private let draftURL: URL
+    private let writer: DrawingDraftWriter
     private let illustrationDirectory: URL?
     private var unreadableDraft = false
     private var hasEdits = false
@@ -36,6 +37,7 @@ final class PersistentPKCanvasView: PKCanvasView {
     init(storageURL: URL? = nil, illustrationDirectory: URL? = nil) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         draftURL = storageURL ?? folder.appendingPathComponent("sprout-drawing-v1.pkdrawing")
+        writer = DrawingDraftWriter(url: draftURL)
         self.illustrationDirectory = illustrationDirectory
         canvas.drawingPolicy = .anyInput
         canvas.isScrollEnabled = false
@@ -79,21 +81,25 @@ final class PersistentPKCanvasView: PKCanvasView {
         guard id != templateID, id == nil || DrawingTemplateAsset.name(id) != nil else { return }
         replace(with: PKDrawing(), template: id)
     }
-    func drawingChanged() { hasEdits = true; revision += 1; save() }
+    func drawingChanged() {
+        hasEdits = true
+        revision += 1
+        writer.schedule { [weak self] in
+            guard let self else { return }
+            let saved = await self.writer.writeLater(self.draftSnapshot(), preserveOriginal: self.unreadableDraft)
+            if !Task.isCancelled { self.reportSave(saved) }
+        }
+    }
     func save() {
         guard !unreadableDraft || hasEdits else { return }
-        do {
-            try FileManager.default.createDirectory(at: draftURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if unreadableDraft {
-                try FileManager.default.copyItem(at: draftURL, to: draftURL.deletingLastPathComponent().appendingPathComponent("drawing-unreadable-\(UUID().uuidString).pkdrawing"))
-                unreadableDraft = false
-            }
-            // One atomic envelope keeps the selected guide and ink in the same
-            // transaction. Raw PKDrawing v1 files are still accepted above.
-            let draft = PencilDraft(version: 2, drawing: canvas.drawing.dataRepresentation(), templateID: templateID, showGrid: showGrid)
-            try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
-            saveError = nil
-        } catch { saveError = "草稿未能保存，画作仍在当前页面。请检查本机存储空间后重试。" }
+        reportSave(writer.flush(draftSnapshot(), preserveOriginal: unreadableDraft))
+    }
+    private func draftSnapshot() -> PencilDraft {
+        PencilDraft(version: 2, drawing: canvas.drawing.dataRepresentation(), templateID: templateID, showGrid: showGrid)
+    }
+    private func reportSave(_ saved: Bool) {
+        if saved { unreadableDraft = false }
+        saveError = saved ? nil : "草稿未能保存，画作仍在当前页面。请检查本机存储空间后重试。"
     }
     func undo() { canvas.undoManager?.undo(); drawingChanged() }
     func redo() { canvas.undoManager?.redo(); drawingChanged() }

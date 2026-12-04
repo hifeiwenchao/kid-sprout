@@ -93,14 +93,18 @@ export function createDrawingBoard(root, { toast = () => {} } = {}) {
     if (frame === null) frame = requestAnimationFrame(render);
   }
 
-  function refreshArtwork() {
-    if (!paperContext) return;
-    paperContext.clearRect(0, 0, WIDTH, HEIGHT);
-    history.strokes.forEach(stroke => paintStroke(paperContext, stroke));
+  function updateArtwork() {
     render();
     undoButton.disabled = !history.canUndo;
     redoButton.disabled = !history.canRedo;
     root.querySelector('#drawing-empty').hidden = Boolean(tracingTemplate) || history.strokes.length > 0;
+  }
+
+  function refreshArtwork() {
+    if (!paperContext) return;
+    paperContext.clearRect(0, 0, WIDTH, HEIGHT);
+    history.strokes.forEach(stroke => paintStroke(paperContext, stroke));
+    updateArtwork();
   }
 
   function selectTracing(groupId, character = tracingCharacters[groupId]) {
@@ -201,8 +205,8 @@ export function createDrawingBoard(root, { toast = () => {} } = {}) {
     if (frame !== null) { cancelAnimationFrame(frame); frame = null; }
     stage.classList.remove('drawing-is-drawing');
     if (canvas.hasPointerCapture?.(finishedPointer)) canvas.releasePointerCapture(finishedPointer);
-    history.addStroke(finished);
-    refreshArtwork();
+    if (history.addStroke(finished) && paperContext) paintStroke(paperContext, finished);
+    updateArtwork();
     status.textContent = '每一笔都是小小的发现，继续画吧！';
   }
 

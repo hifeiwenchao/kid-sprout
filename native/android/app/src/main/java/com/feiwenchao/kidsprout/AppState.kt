@@ -18,10 +18,12 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import java.io.File
+import java.nio.file.Files
 import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.math.exp
 import kotlin.math.sin
 
@@ -32,7 +34,8 @@ enum class Page(val label:String,val symbol:String) {
 }
 class AppState(application:Application):AndroidViewModel(application) {
     private val prefs=application.getSharedPreferences("sprout-native-v1",0)
-    private val draftFile=AtomicFile(File(application.filesDir,"drawing-v1.json"))
+    private val draftPath = File(application.filesDir, "drawing-v1.json")
+    private val draftFile = AtomicFile(draftPath)
     private val writer=Executors.newSingleThreadExecutor()
     private val audioWriter=Executors.newSingleThreadExecutor()
     private val main=Handler(Looper.getMainLooper())
@@ -64,11 +67,17 @@ class AppState(application:Application):AndroidViewModel(application) {
     val activities=ActivityLibrary.decode(application.assets.open("activities.json").bufferedReader().use{it.readText()})
     private val allowedGameIds=activities.games.map{it.id}.toSet()
     var recentGameIds by mutableStateOf(RecentGames.restore(prefs.getString("recent-games",null),allowedGameIds));private set
-    private val savedDrawing=runCatching{DrawingCodec.decodeDocument(String(draftFile.readFully(),Charsets.UTF_8))}.getOrDefault(DrawingDocument())
+    private val draftRecovery = runCatching {
+        if (!draftPath.exists() && !File(draftPath.path + ".bak").exists()) DrawingDocument()
+        else DrawingCodec.decodeDocument(draftFile.readFully().toString(Charsets.UTF_8))
+    }
+    private var needsDraftBackup = draftRecovery.isFailure
+    private val savedDrawing = draftRecovery.getOrDefault(DrawingDocument())
     val drawing=DrawingHistory(savedDrawing.strokes,savedDrawing.template,savedDrawing.paperWidth,savedDrawing.paperHeight)
     init {
         selectedPinyin=curriculum.pinyin.lessons.find{it.id==progress.lastPinyin}?.symbols?.first()?:"a"
         progress=progress.copy(visitDates=progress.visitDates+LocalDate.now().toString());saveProgress()
+        if (needsDraftBackup) drawingStatus = "草稿暂时无法读取，已打开空白画纸。保存新画前会备份原稿。"
         if(!drawing.canAdd)drawingStatus="画纸笔数已满，请先保存或清空后继续"
         speaker=TextToSpeech(application) { status ->
             speechReady=status==TextToSpeech.SUCCESS
@@ -142,27 +151,71 @@ class AppState(application:Application):AndroidViewModel(application) {
         editDrawing{add(stroke)}
     }
     fun editDrawing(action:DrawingHistory.()->Unit){
-        drawing.action();drawingRevision++
+        val before = drawing.strokes
+        val previousTemplate = drawing.template
+        val previousHeight = drawing.paperHeight
+        drawing.action()
+        if (drawing.strokes === before && drawing.template == previousTemplate && drawing.paperHeight == previousHeight) return
+        val revision = ++drawingRevision
         val document=drawing.document()
         drawingStatus="正在保存画作…"
         writer.execute {
-            var stream:java.io.FileOutputStream?=null
             val saved=runCatching {
-                stream=draftFile.startWrite();stream!!.write(DrawingCodec.encodeDocument(document).toByteArray(Charsets.UTF_8));draftFile.finishWrite(stream)
+                if (needsDraftBackup) {
+                    val backup = Files.createTempFile(draftPath.parentFile!!.toPath(), "drawing-unreadable-", ".json").toFile()
+                    try {
+                        draftFile.openRead().use { source ->
+                            backup.outputStream().use { destination ->
+                                source.copyTo(destination)
+                                destination.fd.sync()
+                            }
+                        }
+                        needsDraftBackup = false
+                    } catch (error: Exception) {
+                        backup.delete()
+                        throw error
+                    }
+                }
+                val bytes = DrawingCodec.encodeDocument(document).toByteArray(Charsets.UTF_8)
+                val stream = draftFile.startWrite()
+                try {
+                    stream.write(bytes)
+                    draftFile.finishWrite(stream)
+                } catch (error: Exception) {
+                    draftFile.failWrite(stream)
+                    throw error
+                }
             }
-            if(saved.isFailure)draftFile.failWrite(stream)
-            main.post{drawingStatus=if(saved.isSuccess)"画作已自动保存" else "保存失败，请稍后重试或保存 PNG"}
+            main.post {
+                if (revision == drawingRevision) {
+                    drawingStatus = if (saved.isSuccess) "画作已自动保存" else "保存失败，请稍后重试或保存 PNG"
+                }
+            }
         }
     }
     fun shareDrawing(){
         val document=drawing.document()
         writer.execute {
             val result=runCatching {
-                val bitmap=renderDrawing(getApplication(),document,curriculum)
-                val folder=File(getApplication<Application>().cacheDir,"artwork").apply{mkdirs()}
-                val file=File(folder,"萌呀小画家.png")
-                file.outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()
-                FileProvider.getUriForFile(getApplication(),"com.feiwenchao.kidsprout.files",file)
+                val application = getApplication<Application>()
+                val cache = File(application.cacheDir, "artwork")
+                Files.createDirectories(cache.toPath())
+                val expiredBefore = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
+                cache.listFiles()?.filter { it.lastModified() in 1 until expiredBefore }?.forEach { it.deleteRecursively() }
+                val export = Files.createTempDirectory(cache.toPath(), "export-").toFile()
+                try {
+                    val file = File(export, "萌呀小画家.png")
+                    val bitmap = renderDrawing(application, document, curriculum)
+                    try {
+                        file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    FileProvider.getUriForFile(application, "${application.packageName}.files", file)
+                } catch (error: Exception) {
+                    export.deleteRecursively()
+                    throw error
+                }
             }
             main.post {
                 result.onSuccess{uri ->

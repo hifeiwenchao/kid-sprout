@@ -28,6 +28,15 @@ npm run build    # 生产构建
 npm run preview  # 预览构建
 ```
 
+浏览器回归测试覆盖 Chromium 和 WebKit。
+
+```sh
+npx playwright install chromium webkit
+npm run test:browser
+```
+
+网页三科在手动完成课程后记录进度，游戏奖励单独累计，兼容已有学习记录。数字课按点过的不同水果计数。
+
 ## Docker 部署
 
 安装并启动 Docker（含 Compose），在项目目录执行：

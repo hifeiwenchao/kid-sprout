@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +46,7 @@ class MainActivity:ComponentActivity(){
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()){
             val wide=maxWidth>=800.dp && maxHeight>=480.dp
+            val compactHeader = maxWidth < 480.dp || maxHeight < 440.dp
             Row(Modifier.fillMaxSize()){
                 if(wide && !fullDrawing) Column(Modifier.width(218.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(18.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text("🌱  萌呀启蒙",fontSize=23.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(vertical=20.dp))
@@ -62,9 +64,13 @@ class MainActivity:ComponentActivity(){
                     TextButton(onClick={author=true}){Text("关于作者 ↗")}
                 }
                 Column(Modifier.weight(1f)){
-                    if(!fullDrawing) Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text("萌呀启蒙  /  ${vm.page.label}",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick={showAchievements=true}){Text("✦ ${vm.progress.stars} · 成就")}
+                    if(!fullDrawing) Row(Modifier.fillMaxWidth().padding(horizontal=if(compactHeader) 8.dp else 20.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(if(compactHeader) vm.page.label else "萌呀启蒙  /  ${vm.page.label}",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        if(compactHeader) IconButton(onClick={showAchievements=true}){
+                            Icon(Icons.Default.Stars,"我的成就，已收获 ${vm.progress.stars} 颗星星")
+                        } else TextButton(onClick={showAchievements=true}){
+                            Text("✦ ${vm.progress.stars} · 成就",maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
                         IconButton(onClick={vm.setSpeech(!vm.progress.speech)}){Icon(if(vm.progress.speech)Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,if(vm.progress.speech)"关闭点读" else "开启点读")}
                         IconButton(onClick={vm.page=Page.PARENTS}){Icon(Icons.Default.FamilyRestroom,"家长说明")}
                     }

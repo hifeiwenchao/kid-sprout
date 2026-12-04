@@ -205,7 +205,8 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["clearDrawing"].isEnabled, "Saved strokes should survive relaunch")
         tap(app.buttons["clearDrawing"], app: app)
         app.buttons["清空画纸"].tap()
-        XCTAssertFalse(app.buttons["clearDrawing"].isEnabled)
+        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: app.buttons["clearDrawing"])
+        XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 5), .completed)
         tap(app.buttons["undoDrawing"], app: app)
         XCTAssertTrue(app.buttons["clearDrawing"].isEnabled)
         capture("drawing-restored", app: app)
@@ -241,6 +242,18 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
         tap(app.buttons["取消"], app: app)
         tap(app.buttons["完成"], app: app)
+    }
+
+    @MainActor func testDrawingControlsWithAccessibilityTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        navigate("drawing", app: app)
+        tap(app.buttons["drawingToolpen"], app: app)
+        tap(app.buttons["shareDrawing"], app: app)
+        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
+        tap(app.buttons["取消"], app: app)
+        XCTAssertFalse(app.textFields["gateAnswer"].exists)
     }
 
     @MainActor func testParentGateCompactLandscapeWithKeyboard() {

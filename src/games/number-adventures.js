@@ -13,7 +13,7 @@ const trainEngine = `<svg class="train-engine" viewBox="0 0 76 80" fill="none" a
 const rabbit = `<svg class="carrot-rabbit" viewBox="0 0 110 100" fill="none" aria-hidden="true"><ellipse cx="40" cy="30" rx="12" ry="27" transform="rotate(-12 40 30)" fill="#fffdf7" stroke="#e7dfcf" stroke-width="2"/><ellipse cx="71" cy="29" rx="12" ry="27" transform="rotate(12 71 29)" fill="#fffdf7" stroke="#e7dfcf" stroke-width="2"/><ellipse cx="40" cy="29" rx="5" ry="17" transform="rotate(-12 40 29)" fill="#eec4bf"/><ellipse cx="71" cy="28" rx="5" ry="17" transform="rotate(12 71 28)" fill="#eec4bf"/><ellipse cx="55" cy="67" rx="36" ry="28" fill="#fffdf7" stroke="#e7dfcf" stroke-width="2"/><path d="M43 61v4m24-4v4" stroke="#7a7560" stroke-width="4" stroke-linecap="round"/><path d="m51 70 4 4 4-4Z" fill="#dcaaa1"/><path d="M55 74v4m0 0q-5 5-9 0m9 0q5 5 9 0" stroke="#9e8e7c" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="34" cy="72" rx="6" ry="4" fill="#f1d5c7"/><ellipse cx="76" cy="72" rx="6" ry="4" fill="#f1d5c7"/><ellipse cx="27" cy="88" rx="12" ry="8" fill="#fffdf7" stroke="#e7dfcf" stroke-width="1.5"/><ellipse cx="82" cy="88" rx="12" ry="8" fill="#fffdf7" stroke="#e7dfcf" stroke-width="1.5"/></svg>`;
 
 export function createNumberAdventures(env) {
-  const { openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate, onLearn, complete } = env;
+  const { openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate, complete } = env;
   const progress = round => `<div class="round-indicator" aria-label="第 ${round} 关，共 5 关">${Array.from({ length: 5 }, (_, i) => `<span class="${i < round - 1 ? 'done' : i === round - 1 ? 'current' : ''}">${i < round - 1 ? '✓' : i + 1}</span>`).join('')}</div>`;
   const nextButton = round => `<button class="button primary adventures-next" hidden>${round === 5 ? '看看我的小奖励' : '继续下一关'}${icon('arrow', 18)}</button>`;
   const retry = (button, message) => {
@@ -58,7 +58,6 @@ export function createNumberAdventures(env) {
           feedback.textContent = `呜呜～数字 ${target} 上车啦，小火车可以出发了！`;
           feedback.classList.add('success');
           dialogContent.querySelector('.adventures-next').hidden = false;
-          onLearn([target]);
           chime(true); celebrate();
           speak(`答对啦！是数字${names[target - 1]}。小火车可以出发了！`);
         };
@@ -105,7 +104,6 @@ export function createNumberAdventures(env) {
           feedback.textContent = `答对啦！${Math.max(left, right)} 根比 ${Math.min(left, right)} 根多，小兔好开心！`;
           feedback.classList.add('success');
           dialogContent.querySelector('.adventures-next').hidden = false;
-          onLearn(counts);
           chime(true); celebrate();
           speak(`答对啦！这一篮有${names[Math.max(left, right) - 1]}根胡萝卜，更多！小兔谢谢你。`);
         };

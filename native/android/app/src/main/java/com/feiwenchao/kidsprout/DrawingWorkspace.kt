@@ -21,9 +21,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
+import kotlin.math.roundToInt
 
 private val drawingPalette=listOf(0xff52775eL,0xff91ad73L,0xffe2b755L,0xffe99958L,0xffdc7c79L,0xffe3a0b2L,0xffad90c5L,0xff7f95c8L,0xff74a9bfL,0xff8bc5bcL,0xffa78265L,0xff414c48L)
 private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","珊瑚红","花瓣粉","葡萄紫","蓝莓蓝","天空蓝","薄荷青","小熊棕","石墨黑")
@@ -65,8 +68,8 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
             }
         }
         val paper:@Composable ()->Unit={
+            Text("小小画板 ✧",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp),itemVerticalAlignment=Alignment.CenterVertically){
-                Text("小小画板 ✧",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 OutlinedButton(toggleFullscreen){Text(if(fullscreen)"退出全屏" else "全屏")}
                 PrimaryButton("保存我的画",save)
             }
@@ -82,7 +85,7 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
                 Box{OutlinedButton(onClick={chooseCharacter=true},modifier=Modifier.heightIn(min=48.dp)){Text("选择字符 · ${template.label} ▾")}
                     DropdownMenu(expanded=chooseCharacter,onDismissRequest={chooseCharacter=false}){group.forEach{t->DropdownMenuItem(text={Text("${t.label}${if(t.id==template.id)" ✓" else ""}")},onClick={vm.editDrawing{selectTemplate(t.id)};chooseCharacter=false})}}
                 }
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     OutlinedButton(onClick={vm.editDrawing{selectTemplate(group[current-1].id)}},enabled=current>0){Text("‹")}
                     Text("正在临摹 ${template.label}",fontWeight=FontWeight.Bold)
                     OutlinedButton(onClick={vm.editDrawing{selectTemplate(group[current+1].id)}},enabled=current<group.lastIndex){Text("›")}
@@ -110,8 +113,8 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
                     OutlinedButton(onClick={showCompactTools=!showCompactTools},modifier=Modifier.heightIn(min=48.dp)){Text(if(showCompactTools)"收起颜色与粗细" else "颜色与粗细 ▾")}
                 }
             }
-            if(showCompactTools)tools()
             paper()
+            if(showCompactTools)tools()
         }
     }
     if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("换一张空白画纸？")},text={Text("底稿会保留；清空后可以撤销，找回刚才的画。")},confirmButton={TextButton(onClick={vm.editDrawing{clear()};clear=false}){Text("清空画纸")}},dismissButton={TextButton(onClick={clear=false}){Text("再画一会儿")}})
@@ -131,7 +134,8 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
     var active by remember(asset){mutableStateOf<List<InkPoint>>(emptyList())}
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).border(1.dp,Color(0xffdbe3d2),RoundedCornerShape(10.dp))){
         if(asset!=null)Illustration(asset,Modifier.fillMaxSize(),null,ContentScale.FillBounds)
-        Canvas(Modifier.fillMaxSize().semantics{contentDescription=if(asset==null)"白色自由画纸，使用手指或触控笔绘画" else "虚线临摹画纸，底稿不会被橡皮和清空擦除"}.pointerInput(color,width,eraser,opacity,asset){
+        val onStroke by rememberUpdatedState(add)
+        Box(Modifier.fillMaxSize().semantics{contentDescription=if(asset==null)"白色自由画纸，使用手指或触控笔绘画" else "虚线临摹画纸，底稿不会被橡皮和清空擦除"}.pointerInput(color,width,eraser,opacity,asset){
             awaitEachGesture {
                 val down=awaitFirstDown(requireUnconsumed=false)
                 fun point(p:Offset)=InkPoint((p.x/size.width).coerceIn(0f,1f),(p.y/size.height).coerceIn(0f,1f))
@@ -141,15 +145,36 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
                         val p=point(change.position);if(points.size<20_000 && points.last()!=p)points.add(p)
                         active=points.toList();change.consume();val pressed=change.pressed
                     }while(pressed)
-                    add(InkStroke(points.toList(),color,width,eraser,opacity))
+                    onStroke(InkStroke(points.toList(),color,width,eraser,opacity))
                 }finally{active=emptyList()}
             }
-        }){
-            @Suppress("UNUSED_VARIABLE")val redraw=revision
-            if(grid){for(i in 1..9){drawLine(Color(0xffe5eadf),Offset(size.width*i/10,0f),Offset(size.width*i/10,size.height),1f);drawLine(Color(0xffe5eadf),Offset(0f,size.height*i/10),Offset(size.width,size.height*i/10),1f)}}
-            if(asset!=null)listOf(.25f,.5f,.75f).forEach{y->drawLine(Color(0xffd9e1d1),Offset(0f,size.height*y),Offset(size.width,size.height*y),1.3f,pathEffect=PathEffect.dashPathEffect(floatArrayOf(6f,7f)))}
-            drawIntoCanvas{canvas->canvas.saveLayer(Rect(Offset.Zero,size),Paint());strokes.forEach{drawInk(it)};if(active.isNotEmpty())drawInk(InkStroke(active,color,width,eraser,opacity));canvas.restore()}
-        }
+        }.drawWithCache {
+            @Suppress("UNUSED_VARIABLE") val redraw = revision
+            val ink = if (strokes.isEmpty() || size.isEmpty()) null else {
+                ImageBitmap(size.width.roundToInt(), size.height.roundToInt()).also { image ->
+                    CanvasDrawScope().draw(this, layoutDirection, Canvas(image), size) {
+                        strokes.forEach { drawInk(it) }
+                    }
+                }
+            }
+            onDrawBehind {
+                if(grid){for(i in 1..9){drawLine(Color(0xffe5eadf),Offset(size.width*i/10,0f),Offset(size.width*i/10,size.height),1f);drawLine(Color(0xffe5eadf),Offset(0f,size.height*i/10),Offset(size.width,size.height*i/10),1f)}}
+                if(asset!=null)listOf(.25f,.5f,.75f).forEach{y->drawLine(Color(0xffd9e1d1),Offset(0f,size.height*y),Offset(size.width,size.height*y),1.3f,pathEffect=PathEffect.dashPathEffect(floatArrayOf(6f,7f)))}
+                val liveStroke = active.takeIf { it.isNotEmpty() }?.let { InkStroke(it, color, width, eraser, opacity) }
+                if (liveStroke?.eraser == true) {
+                    // Clear only ink while previewing the eraser, including over a guide.
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+                        ink?.let { drawImage(it) }
+                        drawInk(liveStroke)
+                        canvas.restore()
+                    }
+                } else {
+                    ink?.let { drawImage(it) }
+                    liveStroke?.let { drawInk(it) }
+                }
+            }
+        })
     }
 }
 private fun DrawScope.drawInk(stroke:InkStroke){

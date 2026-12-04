@@ -170,3 +170,56 @@ struct DrawingWorkspaceLayout<Tools: View, Paper: View>: View {
     }
     private var wide: some View { HStack(alignment: .top, spacing: 23) { tools.frame(width: 224); paper.frame(maxWidth: .infinity) } }
 }
+
+@MainActor final class DrawingDraftWriter {
+    private let queue = DispatchQueue(label: "com.feiwenchao.kidsprout.draft")
+    private let url: URL
+    private let backupURL: URL
+    private var pending: Task<Void, Never>?
+
+    init(url: URL) {
+        self.url = url
+        backupURL = url.deletingLastPathComponent()
+            .appendingPathComponent("drawing-unreadable-\(UUID())")
+            .appendingPathExtension(url.pathExtension)
+    }
+
+    func schedule(_ write: @escaping @MainActor () async -> Void) {
+        pending?.cancel()
+        pending = Task {
+            do { try await Task.sleep(for: .milliseconds(300)) }
+            catch { return }
+            await write()
+        }
+    }
+
+    func writeLater<Draft: Encodable & Sendable>(_ draft: Draft, preserveOriginal: Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [url, backupURL] in
+                continuation.resume(returning: Self.write(draft, to: url, backup: preserveOriginal ? backupURL : nil))
+            }
+        }
+    }
+
+    func flush<Draft: Encodable & Sendable>(_ draft: Draft, preserveOriginal: Bool) -> Bool {
+        pending?.cancel()
+        pending = nil
+        return queue.sync {
+            Self.write(draft, to: url, backup: preserveOriginal ? backupURL : nil)
+        }
+    }
+
+    nonisolated private static func write<Draft: Encodable>(_ draft: Draft, to url: URL, backup: URL?) -> Bool {
+        do {
+            let files = FileManager.default
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let backup, !files.fileExists(atPath: backup.path) {
+                try files.copyItem(at: url, to: backup)
+            }
+            try JSONEncoder().encode(draft).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+}

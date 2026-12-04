@@ -20,6 +20,7 @@ final class DrawingTests: XCTestCase {
         XCTAssertNil(board.templateID)
         XCTAssertEqual(board.canvas.drawing.bounds, original.bounds)
         board.redo()
+        board.save()
         let restored = DrawingModel(storageURL: url)
         XCTAssertEqual(restored.templateID, "alphabet:Aa")
         XCTAssertTrue(restored.canvas.drawing.strokes.isEmpty)
@@ -51,6 +52,7 @@ final class DrawingTests: XCTestCase {
         let board = DrawingModel(storageURL: url)
         board.canvas.drawing = drawing()
         board.drawingChanged()
+        board.save()
         let restored = DrawingModel(storageURL: url)
         XCTAssertEqual(restored.canvas.drawing.strokes.count, 1)
         XCTAssertEqual(restored.canvas.drawing.bounds, board.canvas.drawing.bounds)
@@ -75,6 +77,7 @@ final class DrawingTests: XCTestCase {
         XCTAssertTrue(board.canRedo)
         board.redo()
         XCTAssertTrue(board.canvas.drawing.strokes.isEmpty)
+        board.save()
         XCTAssertTrue(DrawingModel(storageURL: url).canvas.drawing.strokes.isEmpty)
     }
     @MainActor func testPNGUsesStablePaperSizeAndWhiteBackground() throws {
