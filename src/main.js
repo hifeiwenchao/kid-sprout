@@ -20,6 +20,7 @@ import { ALPHABET_PROGRESS_IDS } from './courses/alphabet-data.js';
 import './learning-hub.css';
 import { createSpeechPlayer } from './speech.js';
 import { NUMBER_VALUES, numberName, restoreNumberProgress, nextNumberToLearn, zeroBasketExample } from './courses/number-data.js';
+import { NUMBER_COUNTING_ITEMS, EMPTY_BASKET_SVG } from './courses/number-illustrations.js';
 import './courses/number-zero.css';
 import { renderLessonTracing, createLessonTracing } from './courses/lesson-tracing.js';
 import './courses/lesson-tracing.css';
@@ -52,25 +53,10 @@ const icon = (name, size = 22) => {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.star}</svg>`;
 };
 
-const names = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
-const fruits = ['苹果', '橘子', '草莓', '小花', '星星', '樱桃', '小树', '胡萝卜', '气球', '蓝莓'];
-const units = ['个', '个', '颗', '朵', '颗', '颗', '棵', '根', '个', '颗'];
-const motifs = [
-  '<path d="M16 8C7 1 0 11 5 21c3 6 7 6 11 4 4 2 8 2 11-4 5-10-2-20-11-13Z" fill="#e98a75"/><path d="M16 8c0-5 4-7 7-6 0 4-4 6-7 6Z" fill="#6c9870"/><path d="M16 8V4" stroke="#7d7450" stroke-width="2"/><path d="M8 13c-1 2-1 4 0 5" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>',
-  '<circle cx="16" cy="18" r="12" fill="#efa94d"/><path d="M16 7c0-5 6-6 8-4-1 4-5 5-8 4Z" fill="#71966b"/><path d="M8 14c-1 2-1 4 0 5" stroke="#ffe1a9" stroke-width="2" stroke-linecap="round"/>',
-  '<path d="M4 12C5 4 27 4 28 12c0 8-9 17-12 17S4 20 4 12Z" fill="#e78280"/><path d="m7 8 6 1 3-7 3 7 6-1-6 6-3-3-3 3Z" fill="#7eab75"/><path d="m10 16 1 1m10-1 1 1m-7 4 1 1" stroke="#fff2bf" stroke-width="2" stroke-linecap="round"/>',
-  '<g fill="#e7a2bb"><circle cx="16" cy="7" r="6"/><circle cx="25" cy="14" r="6"/><circle cx="22" cy="24" r="6"/><circle cx="10" cy="24" r="6"/><circle cx="6" cy="14" r="6"/></g><circle cx="16" cy="16" r="6" fill="#f2cc61"/>',
-  '<path d="m16 2 4.4 9 9.8 1.4-7.1 6.9 1.7 9.7-8.8-4.6-8.8 4.6 1.7-9.7-7.1-6.9 9.8-1.4Z" fill="#eac45d"/>',
-  '<path d="M16 18c-1-7 3-10 6-15" fill="none" stroke="#749868" stroke-width="2"/><circle cx="16" cy="23" r="10" fill="#dc8183"/><path d="M21 7c-4-6-9-5-10-3 2 4 7 5 10 3Z" fill="#8eb27c"/><path d="M10 20c0-2 1-3 2-4" stroke="#f5bcc1" stroke-width="2" stroke-linecap="round"/>',
-  '<path d="M16 2 4 18h5l-6 8h26l-6-8h5Z" fill="#81a886"/><path d="M16 26v5" stroke="#a28260" stroke-width="4"/>',
-  '<path d="m12 8 12 6L8 31c-2 1-4 0-3-3Z" fill="#eaaa69"/><path d="M17 12c0-7 3-9 6-11m-5 11c6-4 10-4 13-3m-14 2c-5-4-6-6-5-9" fill="none" stroke="#87a87a" stroke-width="3" stroke-linecap="round"/><path d="m11 19 4 2m0-6 4 2" stroke="#d98c4b" stroke-width="2"/>',
-  '<ellipse cx="16" cy="13" rx="10" ry="12" fill="#b29bc9"/><path d="m16 25-2 3h4Zm0 3c-7 3 7 3 0 6" fill="none" stroke="#a690b9" stroke-width="1.6"/><path d="M10 9c0-2 1-3 2-4" stroke="#d7cae5" stroke-width="2" stroke-linecap="round"/>',
-  '<circle cx="16" cy="19" r="13" fill="#93a7cf"/><path d="m12 7 4 3 4-3-1 5-3-1-3 1Z" fill="#7189ae"/><path d="M8 18c0-3 1-4 2-5" stroke="#c2cfe6" stroke-width="2" stroke-linecap="round"/>',
-];
-const fruitIcon = (index, className = '') => `<svg class="fruit ${className}" viewBox="0 0 34 36" aria-hidden="true">${motifs[index % 10]}</svg>`;
+const fruitIcon = (index, className = '') => `<svg class="fruit ${className}" viewBox="0 0 34 36" aria-hidden="true">${NUMBER_COUNTING_ITEMS[index % NUMBER_COUNTING_ITEMS.length].motif}</svg>`;
 
 function emptyBasket(hasApple = false) {
-  return `<span class="zero-basket-picture" role="img" aria-label="${hasApple ? '篮子里有 1 个苹果' : '空篮子，一个苹果也没有'}"><svg viewBox="0 0 112 87" fill="none" aria-hidden="true"><path d="M28 39C29 4 83 4 84 39" stroke="#b8a579" stroke-width="5"/><path d="m12 37 11 43h66l11-43Z" fill="#eee2bd" stroke="#c6b283" stroke-width="3"/><path d="M17 48h78M20 60h72M23 72h66M36 38l5 42M56 38v42M76 38l-5 42" stroke="#d2be91" stroke-width="2"/><path d="M12 37h88" stroke="#b8a579" stroke-width="5" stroke-linecap="round"/></svg>${hasApple ? `<svg class="zero-basket-apple" viewBox="0 0 34 36" aria-hidden="true">${motifs[0]}</svg>` : ''}</span>`;
+  return `<span class="zero-basket-picture" role="img" aria-label="${hasApple ? '篮子里有 1 个苹果' : '空篮子，一个苹果也没有'}">${EMPTY_BASKET_SVG}${hasApple ? `<svg class="zero-basket-apple" viewBox="0 0 34 36" aria-hidden="true">${NUMBER_COUNTING_ITEMS[0].motif}</svg>` : ''}</span>`;
 }
 
 const readSaved = () => { try { const value = JSON.parse(localStorage.getItem('number-garden') || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; } };
@@ -263,12 +249,14 @@ function showZero() {
 
 function showNumber(n) {
   if (n === 0) { showZero(); return; }
+  const { fruit, unit } = NUMBER_COUNTING_ITEMS[n - 1];
+  const name = numberName(n);
   const nextLabel = n === 10 ? '和数字一起玩' : '下一个朋友';
-  openModal(`<span class="modal-kicker">认识一位新朋友</span><h2 id="dialog-title">你好，我是数字${names[n - 1]}！</h2><div class="lesson-number-value" aria-label="数字 ${n}">${n}</div><p class="modal-subtitle">${names[n - 1]}${units[n - 1]}${fruits[n - 1]}，一起数一数</p><div class="modal-fruits">${Array.from({length:n}, (_, i) => `<button class="count-fruit" data-count="${i + 1}" aria-pressed="false" aria-label="第 ${i + 1} ${units[n - 1]}${fruits[n - 1]}">${fruitIcon(n - 1)}<small aria-hidden="true">&nbsp;</small></button>`).join('')}</div><p class="game-feedback" data-lesson-count-status role="status">点一点水果，一个一个数。</p>${renderMemoryScene(getNumberMemoryScene(n))}${renderLessonTracing({ groupId: 'numbers', character: String(n) })}<div class="modal-actions"><button class="button secondary" data-modal-action="repeat">${icon('sound',18)}再听一遍</button>${numberLessonAction(n, nextLabel)}</div><p class="modal-footnote">试着点一点每${units[n - 1]}${fruits[n - 1]}吧</p>`, 'number-modal');
+  openModal(`<span class="modal-kicker">认识一位新朋友</span><h2 id="dialog-title">你好，我是数字${name}！</h2><div class="lesson-number-value" aria-label="数字 ${n}">${n}</div><p class="modal-subtitle">${name}${unit}${fruit}，一起数一数</p><div class="modal-fruits">${Array.from({length:n}, (_, i) => `<button class="count-fruit" data-count="${i + 1}" aria-pressed="false" aria-label="第 ${i + 1} ${unit}${fruit}">${fruitIcon(n - 1)}<small aria-hidden="true">&nbsp;</small></button>`).join('')}</div><p class="game-feedback" data-lesson-count-status role="status">点一点水果，一个一个数。</p>${renderMemoryScene(getNumberMemoryScene(n))}${renderLessonTracing({ groupId: 'numbers', character: String(n) })}<div class="modal-actions"><button class="button secondary" data-modal-action="repeat">${icon('sound',18)}再听一遍</button>${numberLessonAction(n, nextLabel)}</div><p class="modal-footnote">试着点一点每${unit}${fruit}吧</p>`, 'number-modal');
   const tracing = createLessonTracing(dialogContent.querySelector('[data-lesson-tracing]'), { groupId: 'numbers', character: String(n) });
   const memory = createMemoryScene(dialogContent.querySelector('[data-memory-scene]'));
   cleanupActivity = () => { tracing.destroy(); memory.destroy(); };
-  speak(`${names[n - 1]}，数字${names[n - 1]}。${names[n - 1]}${units[n - 1]}${fruits[n - 1]}`);
+  speak(`${name}，数字${name}。${name}${unit}${fruit}`);
   const countFruit = createFruitCounter();
   const countStatus = dialogContent.querySelector('[data-lesson-count-status]');
   dialogContent.querySelectorAll('[data-count]').forEach(button => {
@@ -277,11 +265,11 @@ function showNumber(n) {
       if (!button.classList.contains('counted')) button.querySelector('small').textContent = counted;
       button.classList.add('counted');
       button.setAttribute('aria-pressed', 'true');
-      countStatus.textContent = `已经数了 ${counted} ${units[n - 1]}${fruits[n - 1]}。`;
+      countStatus.textContent = `已经数了 ${counted} ${unit}${fruit}。`;
       speak(numberName(counted));
     };
   });
-  dialogContent.querySelector('[data-modal-action="repeat"]').onclick = () => speak(`数字${names[n - 1]}，${names[n - 1]}${units[n - 1]}${fruits[n - 1]}`);
+  dialogContent.querySelector('[data-modal-action="repeat"]').onclick = () => speak(`数字${name}，${name}${unit}${fruit}`);
   bindNumberLessonAction(n, nextLabel, () => n < 10 ? showNumber(n + 1) : startGame('count'));
 }
 
@@ -328,7 +316,7 @@ function showGameRound() {
       el.classList.add('counted');
       el.setAttribute('aria-pressed', 'true');
       dialogContent.querySelector('#game-feedback').textContent = `已经数了 ${counted} 个水果，再看看有没有漏掉的。`;
-      speak(names[counted - 1]);
+      speak(numberName(counted));
     };
   });
   dialogContent.querySelector('#listen-prompt')?.addEventListener('click', () => speak(`请找到数字${numberName(n)}`));
@@ -427,7 +415,8 @@ function showParents() {
 }
 
 const extraGameEnvironment = {
-  openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate,
+  openModal, dialogContent, icon, fruitIcon, speak, chime, celebrate,
+  names: NUMBER_VALUES.slice(1).map(numberName),
   complete: completeExtraGame,
   setCleanup(fn) { cleanupActivity = fn; },
   isSoundEnabled: () => state.sound,

@@ -1,5 +1,4 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { NUMBER_VALUES, numberName } from '../src/courses/number-data.js';
 import { PINYIN_ITEMS, PINYIN_LESSONS, PINYIN_SOURCES, PINYIN_TONES } from '../src/courses/pinyin-data.js';
@@ -8,19 +7,12 @@ import { NUMBER_MEMORY_SCENES } from '../src/courses/number-memory.js';
 import { ALPHABET_MEMORY_SCENES } from '../src/courses/alphabet-memory.js';
 import { getPinyinMemory, getToneMemory } from '../src/courses/pinyin-memory.js';
 import { TRACING_GROUPS, getTracingTemplate } from '../src/drawing-tracing.js';
+import { NUMBER_COUNTING_ITEMS, EMPTY_BASKET_SVG } from '../src/courses/number-illustrations.js';
+import { trainEngine, rabbit, bear, cookie } from '../src/games/number-game-art.js';
 import { buildActivities } from './native-activities.mjs';
 
 export { buildActivities } from './native-activities.mjs';
 
-const mainSource = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-function literalStrings(name) {
-  const list = mainSource.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
-  if (!list) throw new Error(`Missing website artwork data: ${name}`);
-  return [...list[1].matchAll(/'([^']*)'/g)].map(match => match[1]);
-}
-const fruits = literalStrings('fruits');
-const units = literalStrings('units');
-const motifs = literalStrings('motifs');
 const safeSymbol = symbol => [...symbol].map(character => character.codePointAt(0).toString(16)).join('_');
 const memorySources = () => [
   ...NUMBER_MEMORY_SCENES.map(scene => ({ subject: 'numbers', ...scene })),
@@ -36,7 +28,11 @@ export function buildCurriculum() {
   return structuredClone({
     schemaVersion: 1,
     brand: '萌呀启蒙',
-    numbers: NUMBER_VALUES.map(value => ({ value, name: numberName(value), motifAsset: value === 0 ? 'empty_basket' : `number_motif_${value - 1}`, fruit: value === 0 ? '苹果' : fruits[value - 1], unit: value === 0 ? '个' : units[value - 1] })),
+    numbers: NUMBER_VALUES.map(value => {
+      const { fruit, unit } = NUMBER_COUNTING_ITEMS[Math.max(0, value - 1)];
+      const motifAsset = value === 0 ? 'empty_basket' : `number_motif_${value - 1}`;
+      return { value, name: numberName(value), motifAsset, fruit, unit };
+    }),
     pinyin: {
       edition: '2024 新版人教版一年级上册',
       sources: PINYIN_SOURCES,
@@ -95,14 +91,12 @@ export async function buildIllustrations() {
     assets.set(name, Buffer.from(new Resvg(source, { fitTo: { mode: 'width', value: width }, font: { loadSystemFonts: false } }).render().asPng()));
   };
   add('number_garden', await readFile(new URL('../public/number-garden.svg', import.meta.url), 'utf8'), 1200);
-  motifs.forEach((motif, index) => add(`number_motif_${index}`, `<svg viewBox="0 0 34 36">${motif}</svg>`, 204));
-  const basket = mainSource.slice(mainSource.indexOf('function emptyBasket')).match(/<svg[^>]*>[\s\S]*?<\/svg>/)?.[0];
-  if (!basket) throw new Error('Missing website empty basket artwork');
-  add('empty_basket', basket, 336);
-  for (const filename of ['number-adventures', 'bear-picnic']) {
-    const source = await readFile(new URL(`../src/games/${filename}.js`, import.meta.url), 'utf8');
-    for (const match of source.matchAll(/const (trainEngine|rabbit|bear|cookie) = `(<svg[\s\S]*?<\/svg>)`;/g)) add(({ trainEngine: 'train_engine', rabbit: 'rabbit', bear: 'bear', cookie: 'cookie' })[match[1]], match[2], 400);
-  }
+  NUMBER_COUNTING_ITEMS.forEach(({ motif }, index) => add(`number_motif_${index}`, `<svg viewBox="0 0 34 36">${motif}</svg>`, 204));
+  add('empty_basket', EMPTY_BASKET_SVG, 336);
+  add('train_engine', trainEngine, 400);
+  add('rabbit', rabbit, 400);
+  add('bear', bear, 400);
+  add('cookie', cookie, 400);
   for (const scene of memorySources()) frameNames(scene).forEach((name, stage) => add(name, memoryFrame(scene, stage), 960));
   for (const template of tracingTemplates()) add(template.asset, tracingSVG(getTracingTemplate(template.group, template.label)), 1000);
   return assets;

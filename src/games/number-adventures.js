@@ -1,4 +1,5 @@
 import './number-adventures.css';
+import { trainEngine, rabbit } from './number-game-art.js';
 
 const shuffled = values => {
   const result = [...values];
@@ -8,9 +9,6 @@ const shuffled = values => {
   }
   return result;
 };
-
-const trainEngine = `<svg class="train-engine" viewBox="0 0 76 80" fill="none" aria-hidden="true"><circle cx="40" cy="8" r="6" fill="#e4e8d8"/><circle cx="30" cy="19" r="4" fill="#edf0e4"/><path d="M17 30h19v31H13V34a4 4 0 0 1 4-4Z" fill="#8ba881"/><path d="M12 29h29v6H12z" fill="#6d8d65"/><rect x="19" y="38" width="12" height="13" rx="3" fill="#f7edc6"/><path d="M35 45h23c7 0 11 5 11 12v6H35Z" fill="#efc466"/><path d="M54 35h9v14h-9z" fill="#c3a16a"/><rect x="51" y="32" width="15" height="5" rx="2" fill="#ab9165"/><path d="M9 61h61l5 7H8z" fill="#ceab7a"/><circle cx="24" cy="68" r="9" fill="#657a62"/><circle cx="57" cy="68" r="9" fill="#657a62"/><circle cx="24" cy="68" r="4" fill="#e5dfc2"/><circle cx="57" cy="68" r="4" fill="#e5dfc2"/><path d="M26 68h31" stroke="#e5dfc2" stroke-width="3" stroke-linecap="round"/><path d="M46 53v2m9-2v2" stroke="#746947" stroke-width="2.5" stroke-linecap="round"/><path d="M48 59q3 3 5 0" stroke="#746947" stroke-width="1.8" stroke-linecap="round"/></svg>`;
-const rabbit = `<svg class="carrot-rabbit" viewBox="0 0 110 100" fill="none" aria-hidden="true"><ellipse cx="40" cy="30" rx="12" ry="27" transform="rotate(-12 40 30)" fill="#fffdf7" stroke="#e7dfcf" stroke-width="2"/><ellipse cx="71" cy="29" rx="12" ry="27" transform="rotate(12 71 29)" fill="#fffdf7" stroke="#e7dfcf" stroke-width="2"/><ellipse cx="40" cy="29" rx="5" ry="17" transform="rotate(-12 40 29)" fill="#eec4bf"/><ellipse cx="71" cy="28" rx="5" ry="17" transform="rotate(12 71 28)" fill="#eec4bf"/><ellipse cx="55" cy="67" rx="36" ry="28" fill="#fffdf7" stroke="#e7dfcf" stroke-width="2"/><path d="M43 61v4m24-4v4" stroke="#7a7560" stroke-width="4" stroke-linecap="round"/><path d="m51 70 4 4 4-4Z" fill="#dcaaa1"/><path d="M55 74v4m0 0q-5 5-9 0m9 0q5 5 9 0" stroke="#9e8e7c" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="34" cy="72" rx="6" ry="4" fill="#f1d5c7"/><ellipse cx="76" cy="72" rx="6" ry="4" fill="#f1d5c7"/><ellipse cx="27" cy="88" rx="12" ry="8" fill="#fffdf7" stroke="#e7dfcf" stroke-width="1.5"/><ellipse cx="82" cy="88" rx="12" ry="8" fill="#fffdf7" stroke="#e7dfcf" stroke-width="1.5"/></svg>`;
 
 export function createNumberAdventures(env) {
   const { openModal, dialogContent, icon, fruitIcon, names, speak, chime, celebrate, complete } = env;
