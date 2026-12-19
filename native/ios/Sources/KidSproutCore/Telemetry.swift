@@ -126,8 +126,7 @@ struct ReportResponse {
     @Published private(set) var state: State
     @Published public private(set) var storageFailure = false
     public var needsInitialChoice: Bool { state.initialChoiceMade != true && state.installation == nil }
-    public var startupEnabled: Bool { state.startup }
-    public var diagnosticsEnabled: Bool { state.diagnosticsSince != nil }
+    public var reportsEnabled: Bool { state.startup && state.diagnosticsSince != nil }
 
     private let file: URL
     private let version: String
@@ -155,6 +154,8 @@ struct ReportResponse {
         let saved = try? JSONDecoder().decode(State.self, from: Data(contentsOf: file))
         if let saved, saved.installation?.isV4 == true {
             state = saved
+            // Never expand a legacy opt-in for one kind of data to cover both.
+            if saved.startup != (saved.diagnosticsSince != nil) { setReportsEnabled(false) }
         } else if let saved, saved.initialChoiceMade == true, !saved.startup, saved.diagnosticsSince == nil {
             state = State(initialChoiceMade: true)
         } else {
@@ -175,7 +176,7 @@ struct ReportResponse {
             storageFailure = false
             return true
         } catch {
-            if (!next.startup && startupEnabled) || (next.diagnosticsSince == nil && diagnosticsEnabled) {
+            if !next.startup && (state.startup || state.diagnosticsSince != nil) {
                 // Revocation takes precedence over recovering preferences on a full disk.
                 try? FileManager.default.removeItem(at: file)
                 state = next
@@ -210,59 +211,46 @@ struct ReportResponse {
         reportStartup()
     }
 
-    /// Commit both switches together before sending anything or subscribing to MetricKit.
-    public func chooseReports(startup: Bool, diagnostics: Bool) {
-        guard needsInitialChoice else { return }
-        let next = State(initialChoiceMade: true, installation: startup || diagnostics ? UUID() : nil,
-                         startup: startup, diagnosticsSince: diagnostics ? now() : nil)
-        guard save(next) else {
-            // A full disk must not prevent learning or enable unsaved permissions.
-            if !startup && !diagnostics { state = next }
-            return
-        }
-        if started, diagnostics, let monitor { MXMetricManager.shared.add(monitor) }
-        reportStartup()
+    public func chooseReports(_ enabled: Bool) {
+        if needsInitialChoice { setReportsEnabled(enabled) }
     }
 
-    public func setStartup(_ enabled: Bool) {
-        guard enabled != startupEnabled else { return }
-        var next = state
-        if next.installation == nil { next.installation = UUID() }
-        next.startup = enabled
-        if !enabled { startupTask?.cancel() }
-        if save(next) { reportStartup() }
-    }
-
-    public func setDiagnostics(_ enabled: Bool) {
-        guard enabled != diagnosticsEnabled else { return }
-        var next = state
-        if next.installation == nil { next.installation = UUID() }
-        next.diagnosticsSince = enabled ? now() : nil
-        if !enabled {
+    public func setReportsEnabled(_ enabled: Bool) {
+        guard needsInitialChoice || state.startup != enabled || (state.diagnosticsSince != nil) != enabled else { return }
+        // Keep both legacy fields in sync in a single atomic write.
+        var next = State(initialChoiceMade: true, installation: state.installation)
+        if enabled {
+            next.installation = state.installation ?? UUID()
+            next.startup = true
+            next.diagnosticsSince = now()
+        } else {
+            startupTask?.cancel()
             jobs.values.forEach { $0.cancel() }
             jobs.removeAll()
             lastIssue.removeAll()
-            next.pending.removeAll()
-            next.received.removeAll()
-            next.retryAfter = nil
         }
-        save(next)
+        if !save(next) {
+            guard !enabled else { return }
+            // A full disk must not prevent a refusal or keep monitoring active.
+            state = next
+        }
         if started, let monitor {
-            if diagnosticsEnabled { MXMetricManager.shared.add(monitor) }
+            if enabled { MXMetricManager.shared.add(monitor) }
             else { MXMetricManager.shared.remove(monitor) }
         }
+        reportStartup()
     }
 
     private var seconds: Int { Int(now().timeIntervalSince1970) }
     private func reportStartup() {
-        guard launched, startupEnabled, !startupSent else { return }
+        guard launched, reportsEnabled, !startupSent else { return }
         startupSent = true
         let event = Report(id: UUID(), timestamp: seconds, version: version, issue: nil)
         startupTask = Task { await deliver(event) }
     }
 
     public func record(_ issue: SproutIssue) {
-        guard diagnosticsEnabled, issue != .processCrash else { return }
+        guard reportsEnabled, issue != .processCrash else { return }
         // A full disk should not produce a report for every pencil stroke.
         if let last = lastIssue[issue], now().timeIntervalSince(last) < 60 { return }
         lastIssue[issue] = now()
@@ -314,7 +302,7 @@ struct ReportResponse {
                 guard delay <= 604_801 else { return }
                 do { try await wait(.seconds(delay)) } catch { return }
             }
-            guard !Task.isCancelled, event.issue == nil ? startupEnabled : diagnosticsEnabled else { return }
+            guard !Task.isCancelled, reportsEnabled else { return }
             if !event.valid(at: seconds) { break }
             let response = (try? await send(request)) ?? ReportResponse(status: 0)
             guard !Task.isCancelled else { return }

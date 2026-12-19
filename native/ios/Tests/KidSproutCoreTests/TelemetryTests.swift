@@ -23,9 +23,9 @@ final class TelemetryTests: XCTestCase {
         return data
     }
 
-    @MainActor func testInitialChoiceIsSavedOnceAndBothSwitchesSurviveUpgrades() async throws {
-        for (startup, diagnostics) in [(false, false), (true, false), (false, true), (true, true)] {
-            let directory = folder.appendingPathComponent("\(startup)-\(diagnostics)")
+    @MainActor func testSingleChoiceIsSavedOnceAndSurvivesUpgrades() async throws {
+        for enabled in [false, true] {
+            let directory = folder.appendingPathComponent(String(enabled))
             var requests = [URLRequest]()
             let capture: (URLRequest) async throws -> ReportResponse = { requests.append($0); return self.accepted }
             let first = Telemetry(directory: directory, version: "1", send: capture)
@@ -33,45 +33,74 @@ final class TelemetryTests: XCTestCase {
             first.record(.draftRead)
             XCTAssertTrue(first.needsInitialChoice)
             XCTAssertNil(first.state.installation)
-            first.chooseReports(startup: startup, diagnostics: diagnostics)
-            first.chooseReports(startup: !startup, diagnostics: !diagnostics)
+            first.chooseReports(enabled)
+            first.chooseReports(!enabled)
             XCTAssertFalse(first.needsInitialChoice)
-            XCTAssertEqual(first.state.installation != nil, startup || diagnostics)
+            XCTAssertEqual(first.state.installation != nil, enabled)
             first.record(.draftWrite)
             await Task.yield()
             let next = Telemetry(directory: directory, version: "2", send: capture)
             XCTAssertFalse(next.needsInitialChoice)
             XCTAssertEqual(next.state.installation, first.state.installation)
-            XCTAssertEqual(next.startupEnabled, startup)
-            XCTAssertEqual(next.diagnosticsEnabled, diagnostics)
+            XCTAssertEqual(next.reportsEnabled, enabled)
             next.start(success: true)
             next.record(.draftWrite)
             await Task.yield()
-            XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "report" }.count, startup ? 2 : 0)
-            XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "crash" }.count, diagnostics ? 2 : 0)
-            next.setStartup(false)
-            next.setDiagnostics(false)
+            XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "report" }.count, enabled ? 2 : 0)
+            XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "crash" }.count, enabled ? 2 : 0)
+            next.setReportsEnabled(false)
             let later = Telemetry(directory: directory, version: "3", send: capture)
             XCTAssertFalse(later.needsInitialChoice)
-            XCTAssertFalse(later.startupEnabled)
-            XCTAssertFalse(later.diagnosticsEnabled)
+            XCTAssertFalse(later.reportsEnabled)
+        }
+    }
+
+    @MainActor func testLegacyPartialConsentDoesNotEnableBothOrKeepPendingLogs() async throws {
+        let now = Date()
+        for (startup, diagnostics) in [(false, false), (true, false), (false, true), (true, true)] {
+            let directory = folder.appendingPathComponent("\(startup)-\(diagnostics)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let log = Report(id: UUID(), timestamp: Int(now.timeIntervalSince1970), version: "1", issue: .imageExport)
+            let saved = Telemetry.State(installation: UUID(), startup: startup, diagnosticsSince: diagnostics ? now : nil,
+                                        pending: diagnostics ? [log] : [])
+            let file = directory.appendingPathComponent("reports.json")
+            try JSONEncoder().encode(saved).write(to: file)
+            var requests = [URLRequest]()
+            let client = Telemetry(directory: directory, version: "2", now: { now }, send: {
+                requests.append($0)
+                return self.accepted
+            })
+            XCTAssertFalse(client.needsInitialChoice)
+            client.chooseReports(true)
+            client.start(success: true)
+            await Task.yield()
+            XCTAssertEqual(client.reportsEnabled, startup && diagnostics)
+            if startup && diagnostics {
+                XCTAssertEqual(requests.count, 2)
+            } else {
+                XCTAssertTrue(requests.isEmpty)
+                let migrated = try JSONDecoder().decode(Telemetry.State.self, from: Data(contentsOf: file))
+                XCTAssertTrue(migrated.pending.isEmpty)
+                client.setReportsEnabled(true)
+                await Task.yield()
+                XCTAssertEqual(requests.map { $0.url?.lastPathComponent }, ["report"])
+            }
         }
     }
 
     @MainActor func testInitialSaveFailureNeverEnablesReportingOrBlocksRefusal() throws {
         try Data().write(to: folder)
         let client = Telemetry(directory: folder, version: "1")
-        client.chooseReports(startup: true, diagnostics: true)
+        client.chooseReports(true)
         XCTAssertTrue(client.needsInitialChoice)
         XCTAssertTrue(client.storageFailure)
-        XCTAssertFalse(client.startupEnabled)
-        XCTAssertFalse(client.diagnosticsEnabled)
-        client.chooseReports(startup: false, diagnostics: false)
+        XCTAssertFalse(client.reportsEnabled)
+        client.chooseReports(false)
         XCTAssertFalse(client.needsInitialChoice)
         XCTAssertNil(client.state.installation)
     }
 
-    @MainActor func testSeparateConsentAndSingleLaunchAcrossViewsAndUpgrades() async throws {
+    @MainActor func testOneSwitchEnablesBothReportsAndDeduplicatesStartup() async throws {
         var requests = [URLRequest]()
         let capture: (URLRequest) async throws -> ReportResponse = { requests.append($0); return self.accepted }
         let client = Telemetry(directory: folder, version: "1.0", send: capture)
@@ -80,26 +109,23 @@ final class TelemetryTests: XCTestCase {
         await Task.yield()
         XCTAssertTrue(requests.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
-        client.setDiagnostics(true)
+        client.setReportsEnabled(true)
         client.record(.draftWrite)
         await Task.yield()
-        XCTAssertEqual(requests.count, 1)
-        let crashRequest = try XCTUnwrap(requests.first)
+        XCTAssertEqual(requests.count, 2)
+        let crashRequest = try XCTUnwrap(requests.first { $0.url?.lastPathComponent == "crash" })
         XCTAssertEqual(crashRequest.url?.absoluteString, "https://www.feiwenchao.com/api/telemetry/v1/crash")
         let crash = try body(crashRequest)
         XCTAssertEqual(crash["level"] as? String, "error")
         XCTAssertNil(crash["event"])
         XCTAssertTrue(client.state.pending.isEmpty)
-        client.setStartup(true)
         client.start(success: true)
-        await Task.yield()
-        client.setStartup(false)
-        client.setStartup(true)
-        client.setDiagnostics(false)
+        client.setReportsEnabled(false)
+        client.record(.imageExport)
+        client.setReportsEnabled(true)
         let next = Telemetry(directory: folder, version: "1.1", send: capture)
         XCTAssertFalse(next.needsInitialChoice)
         next.start(success: true)
-        next.record(.imageExport)
         await Task.yield()
         XCTAssertEqual(requests.count, 3)
         let request = try XCTUnwrap(requests.last)
@@ -119,7 +145,7 @@ final class TelemetryTests: XCTestCase {
             requests.append(request)
             return ReportResponse(status: requests.count == 1 ? 429 : 503, retryAfter: 65)
         }
-        client.setStartup(true)
+        client.setReportsEnabled(true)
         client.start(success: true)
         await Task.yield()
         XCTAssertEqual(requests.count, 3)
@@ -129,10 +155,10 @@ final class TelemetryTests: XCTestCase {
         let blocked = Telemetry(directory: folder.appendingPathComponent("reports.json"), version: "1.0", send: { _ in
             XCTFail("Cannot send without persistent state"); return self.accepted
         })
-        blocked.setStartup(true)
+        blocked.setReportsEnabled(true)
         blocked.start(success: true)
         XCTAssertTrue(blocked.storageFailure)
-        XCTAssertFalse(blocked.startupEnabled)
+        XCTAssertFalse(blocked.reportsEnabled)
     }
 
     @MainActor func testSystemCrashesAreFilteredDeduplicatedAndReplayedInSmallBatches() async throws {
@@ -142,7 +168,7 @@ final class TelemetryTests: XCTestCase {
             requests.append(request)
             return ReportResponse(status: 200, accepted: false)
         })
-        client.setDiagnostics(true)
+        client.setReportsEnabled(true)
         client.start(success: true)
         client.recordSystemCrash(begin: time.addingTimeInterval(-1), end: time, version: "1", signal: nil, index: 0)
         XCTAssertTrue(client.state.pending.isEmpty)
@@ -155,7 +181,7 @@ final class TelemetryTests: XCTestCase {
         let pending = client.state.pending
         XCTAssertEqual(pending.count, 20)
         XCTAssertEqual(client.state.received.count, 23)
-        XCTAssertLessThanOrEqual(requests.count, 5)
+        XCTAssertLessThanOrEqual(requests.filter { $0.url?.lastPathComponent == "crash" }.count, 5)
         requests.removeAll()
         let upgrade = Telemetry(directory: folder, version: "2.0", now: { time }, send: { request in
             requests.append(request)
@@ -163,16 +189,18 @@ final class TelemetryTests: XCTestCase {
         })
         upgrade.start(success: true)
         for _ in 0..<8 { await Task.yield() }
-        XCTAssertEqual(requests.count, 5)
+        let replayed = requests.filter { $0.url?.lastPathComponent == "crash" }
+        XCTAssertEqual(replayed.count, 5)
         XCTAssertEqual(upgrade.state.pending.count, 15)
-        let payload = try body(XCTUnwrap(requests.first))
+        let payload = try body(XCTUnwrap(replayed.first))
         XCTAssertEqual(payload["level"] as? String, "fatal")
         XCTAssertEqual(payload["version"] as? String, "1.0")
         XCTAssertEqual(payload["timestamp"] as? Int, 1_800_000_000)
         XCTAssertTrue(pending.contains { $0.id.uuidString.lowercased() == payload["event_id"] as? String })
         time.addTimeInterval(604_801)
-        let later = Telemetry(directory: folder, version: "2.0", now: { time }, send: { _ in
-            XCTFail("Expired reports must not be replayed"); return self.accepted
+        let later = Telemetry(directory: folder, version: "2.0", now: { time }, send: { request in
+            XCTAssertEqual(request.url?.lastPathComponent, "report", "Expired reports must not be replayed")
+            return self.accepted
         })
         later.start(success: true)
         XCTAssertTrue(later.state.pending.isEmpty)
@@ -181,7 +209,7 @@ final class TelemetryTests: XCTestCase {
     @MainActor func testRestoredQueueRejectsPreConsentAndInvalidRecords() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let client = Telemetry(directory: folder, version: "1.0", now: { now })
-        client.setDiagnostics(true)
+        client.setReportsEnabled(true)
         var saved = client.state
         let time = Int(now.timeIntervalSince1970)
         let valid = Report(id: UUID(), timestamp: time, version: "1.0", issue: .imageExport)
@@ -202,26 +230,30 @@ final class TelemetryTests: XCTestCase {
         restored.start(success: true)
         XCTAssertEqual(restored.state.pending, [valid])
         await Task.yield()
-        XCTAssertEqual(requests.count, 1)
-        XCTAssertEqual(try body(XCTUnwrap(requests.first))["event_id"] as? String, valid.id.uuidString.lowercased())
+        let crashes = requests.filter { $0.url?.lastPathComponent == "crash" }
+        XCTAssertEqual(crashes.count, 1)
+        XCTAssertEqual(try body(XCTUnwrap(crashes.first))["event_id"] as? String, valid.id.uuidString.lowercased())
     }
 
-    @MainActor func testDisableCancelsRetriesAndClearsOnlyDiagnostics() async throws {
-        let retrying = expectation(description: "retry scheduled")
+    @MainActor func testDisableCancelsBothRetriesAndClearsPendingLogs() async throws {
+        let retrying = expectation(description: "retries scheduled")
+        retrying.expectedFulfillmentCount = 2
+        let cancelled = expectation(description: "retries cancelled")
+        cancelled.expectedFulfillmentCount = 2
         let client = Telemetry(directory: folder, version: "1.0", wait: { _ in
             retrying.fulfill()
+            defer { if Task.isCancelled { cancelled.fulfill() } }
             try await Task.sleep(for: .seconds(30))
         }) { _ in ReportResponse(status: 503) }
-        client.start(success: false)
-        client.setStartup(true)
-        client.setDiagnostics(true)
+        client.start(success: true)
+        client.setReportsEnabled(true)
         client.record(.courseLoad)
         await fulfillment(of: [retrying], timeout: 2)
         XCTAssertEqual(client.state.pending.count, 1)
-        client.setDiagnostics(false)
+        client.setReportsEnabled(false)
+        await fulfillment(of: [cancelled], timeout: 2)
         let next = Telemetry(directory: folder, version: "1.0")
-        XCTAssertTrue(next.startupEnabled)
-        XCTAssertFalse(next.diagnosticsEnabled)
+        XCTAssertFalse(next.reportsEnabled)
         XCTAssertTrue(next.state.pending.isEmpty)
     }
 }

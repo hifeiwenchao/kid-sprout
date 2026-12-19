@@ -3,23 +3,15 @@ import SwiftUI
 import KidSproutCore
 #endif
 
-private struct ReportOptions: View {
-    @Binding var startup: Bool
-    @Binding var diagnostics: Bool
+private struct ReportingSwitch: View {
+    @Binding var enabled: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("启动统计", isOn: $startup).accessibilityIdentifier("startupReports")
-                .frame(minHeight: 44)
-            Text("每次成功启动时发送一条记录，用于统计安装量和启动次数。")
-                .font(.footnote).foregroundStyle(Sprout.muted)
-            Divider().padding(.top, 4)
-            Toggle("异常日志", isOn: $diagnostics).accessibilityIdentifier("crashReports")
-                .frame(minHeight: 44)
-            Text("出错时发送错误类别、严重程度和可用的崩溃信号，帮助修复故障。离线时最多暂存 7 天。")
-                .font(.footnote).foregroundStyle(Sprout.muted)
-        }.toggleStyle(.switch)
-        Text(verbatim: "两项都会向开发者的 www.feiwenchao.com 发送随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。关闭后清除该项待发记录。明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。")
+        Toggle("启动统计与异常日志", isOn: $enabled)
+            .toggleStyle(.switch).frame(minHeight: 44).accessibilityIdentifier("reportsEnabled")
+        Text("开启后，每次成功启动会发送一条记录；出现故障时会发送错误类别、严重程度和可用的崩溃信号，帮助我们了解使用情况、修复问题。")
+            .font(.subheadline).lineSpacing(3)
+        Text(verbatim: "数据发往开发者的 www.feiwenchao.com，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。")
             .font(.footnote).foregroundStyle(Sprout.muted).lineSpacing(3)
     }
 }
@@ -27,68 +19,38 @@ private struct ReportOptions: View {
 struct FirstReportChoice: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var reports = Telemetry.shared
-    @State private var startup = false
-    @State private var diagnostics = false
+    @State private var enabled = false
     @State private var showPrivacy = false
 
     var body: some View {
-        options
-        #if os(macOS)
-        .frame(minWidth: 440, idealWidth: 510, minHeight: 420, idealHeight: 580)
-        #else
-        .presentationDetents([.large]).presentationCompactAdaptation(.fullScreenCover)
-        #endif
-    }
-
-    private var options: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Label("请家长选择", systemImage: "hand.raised.fill")
-                        .font(.headline).foregroundStyle(Sprout.green)
-                    Spacer()
-                    Button(startup && diagnostics ? "取消全选" : "全选两项") {
-                        let select = !(startup && diagnostics)
-                        startup = select
-                        diagnostics = select
-                    }.buttonStyle(.borderless).frame(minHeight: 44)
-                        .accessibilityIdentifier("selectAllReports")
-                }
-                SectionHeader(title: "帮助改进萌呀", detail: "两项都可以拒绝，不影响学习。本机会记住您的选择，之后可在家长区随时修改。")
-                Panel { ReportOptions(startup: $startup, diagnostics: $diagnostics) }
+                Label("请家长选择", systemImage: "hand.raised.fill")
+                    .font(.headline).foregroundStyle(Sprout.green)
+                SectionHeader(title: "帮助改进萌呀", detail: "不开启也能正常学习。本机会记住您的选择，您可以在家长区随时修改。")
+                Panel { ReportingSwitch(enabled: $enabled) }
                 Button("查看隐私政策") { showPrivacy = true }.frame(minHeight: 44)
             }.padding(22).frame(maxWidth: 580)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
                 if reports.storageFailure {
-                    Text("未能保存，尚未开启。请重试或选择全部拒绝。").font(.footnote).foregroundStyle(Sprout.orange)
+                    Text("未能保存，尚未开启。请重试，或关闭开关后继续。").font(.footnote).foregroundStyle(Sprout.orange)
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { actions }
-                    VStack(spacing: 8) { actions }
-                }.controlSize(.large)
+                Button(enabled ? "同意并继续" : "拒绝并继续") {
+                    reports.chooseReports(enabled)
+                    if !reports.needsInitialChoice { dismiss() }
+                }.buttonStyle(BigButton()).frame(maxWidth: 380)
+                    .accessibilityIdentifier("saveReportChoice")
             }.padding(16).frame(maxWidth: .infinity).background(.regularMaterial)
         }
         .background(Sprout.background).foregroundStyle(Sprout.ink)
         .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
-    }
-
-    @ViewBuilder private var actions: some View {
-        let canConfirm = startup || diagnostics
-        Button("全部拒绝") { choose(startup: false, diagnostics: false) }
-            .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
-            .accessibilityIdentifier("declineReports")
-        Button { choose(startup: startup, diagnostics: diagnostics) } label: {
-            Text("同意所选").padding(.horizontal, 18).frame(minHeight: 48)
-                .foregroundStyle(canConfirm ? Sprout.background : Sprout.muted)
-                .background(canConfirm ? Sprout.green : Sprout.line, in: Capsule())
-        }.buttonStyle(.plain).disabled(!canConfirm).accessibilityIdentifier("confirmReports")
-    }
-
-    private func choose(startup: Bool, diagnostics: Bool) {
-        reports.chooseReports(startup: startup, diagnostics: diagnostics)
-        if !reports.needsInitialChoice { dismiss() }
+        #if os(macOS)
+        .frame(minWidth: 440, idealWidth: 510, minHeight: 420, idealHeight: 580)
+        #else
+        .presentationDetents([.large]).presentationCompactAdaptation(.fullScreenCover)
+        #endif
     }
 }
 
@@ -99,10 +61,7 @@ private struct DiagnosticsPanel: View {
         Panel {
             Label("帮助改进萌呀", systemImage: "hand.raised.fill").font(.title3.bold())
             Text("本机会记住您的选择。可随时关闭，不影响学习。").font(.subheadline)
-            ReportOptions(
-                startup: Binding(get: { reports.startupEnabled }, set: reports.setStartup),
-                diagnostics: Binding(get: { reports.diagnosticsEnabled }, set: reports.setDiagnostics)
-            )
+            ReportingSwitch(enabled: Binding(get: { reports.reportsEnabled }, set: reports.setReportsEnabled))
             if reports.storageFailure {
                 Text("本机未能保存设置或日志，请检查存储空间并重试。").foregroundStyle(Sprout.orange)
             }
@@ -209,9 +168,9 @@ struct PrivacyPolicyView: View {
         ("一、我们收集什么信息", [
             "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
             "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
-            "首次启动时，请家长分别选择是否开启启动统计和异常日志。两项默认关闭，可全部拒绝。本机会记住选择，家长可随时在「家长区 → 帮助改进萌呀」修改。",
+            "首次启动时，请家长选择是否开启「启动统计与异常日志」。开关默认关闭，拒绝不影响使用。本机会记住选择，家长可随时在「家长区 → 帮助改进萌呀」修改。",
             "仅在您同意开启后，应用才通过 HTTPS 向开发者的 www.feiwenchao.com 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
-            "关闭相应开关会停止发送并删除该类待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
+            "关闭开关会停止发送启动统计和异常日志，并删除待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
         ]),
         ("二、语音与系统功能", [
             "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。点击邮箱或导出画作时，由系统打开邮件、分享或保存界面，不会自动发送邮件或画作。"

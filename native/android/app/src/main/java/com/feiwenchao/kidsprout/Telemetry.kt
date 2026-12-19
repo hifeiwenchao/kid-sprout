@@ -89,8 +89,7 @@ internal class Telemetry(
         restored
     }.getOrDefault(ReportState()))
     val needsInitialChoice get() = !state.initialChoiceMade && state.installation.isEmpty()
-    val startupEnabled get() = state.startup
-    val diagnosticsEnabled get() = state.since > 0
+    val reportsEnabled get() = state.startup && state.since > 0
     var storageFailure by mutableStateOf(false)
         private set
     private var launched = false
@@ -99,44 +98,45 @@ internal class Telemetry(
     private val jobs = mutableMapOf<String, Job>()
     private val lastIssue = mutableMapOf<Issue, Long>()
 
+    init {
+        // A legacy opt-in for only one report type cannot authorize both.
+        if (state.startup != (state.since > 0)) setReportsEnabled(false)
+    }
+
     private fun save(next: ReportState): Boolean {
-        val updated = if (next.installation.isEmpty() && (next.startup || next.since > 0))
-            next.copy(installation = UUID.randomUUID().toString()) else next
-        storageFailure = !runCatching { persist(gson.toJson(updated)) }.getOrDefault(false)
-        val revoking = (startupEnabled && !updated.startup) || (diagnosticsEnabled && updated.since == 0L)
-        if (storageFailure && revoking) runCatching { forget() }
-        if (!storageFailure || revoking) state = updated
+        storageFailure = !runCatching { persist(gson.toJson(next)) }.getOrDefault(false)
+        if (!storageFailure) state = next
         return !storageFailure
     }
 
-    fun chooseReports(startup: Boolean, diagnostics: Boolean) {
-        if (!needsInitialChoice) return
-        val next = ReportState(initialChoiceMade = true, startup = startup, since = if (diagnostics) now() else 0)
-        if (save(next)) reportStartup()
-        else if (!startup && !diagnostics) state = next // Allow offline use even when storage is full.
+    fun chooseReports(enabled: Boolean) {
+        if (needsInitialChoice) setReportsEnabled(enabled)
     }
 
-    fun setStartup(enabled: Boolean) {
-        if (enabled == startupEnabled) return
-        if (!enabled) startupJob?.cancel()
-        if (save(state.copy(startup = enabled))) reportStartup()
-    }
-
-    fun setDiagnostics(enabled: Boolean) {
-        if (enabled == diagnosticsEnabled) return
+    fun setReportsEnabled(enabled: Boolean) {
+        if (!needsInitialChoice && state.startup == enabled && (state.since > 0) == enabled) return
+        val installation = if (enabled && state.installation.isEmpty()) UUID.randomUUID().toString() else state.installation
+        val next = ReportState(initialChoiceMade = true, installation = installation,
+            startup = enabled, since = if (enabled) now() else 0)
         if (!enabled) {
+            startupJob?.cancel()
             jobs.values.toList().forEach { it.cancel() }
             jobs.clear()
             lastIssue.clear()
         }
-        save(state.copy(since = if (enabled) now() else 0L, pending = emptyList(), lastExit = 0, retryAt = 0))
+        if (save(next)) reportStartup()
+        else if (!enabled) {
+            // Stop immediately even when preferences cannot be written.
+            if (!needsInitialChoice) runCatching { forget() }
+            state = next
+        }
     }
 
     // Called only after Compose has drawn the app, never on a background service start.
     fun start(exits: List<SystemExit> = emptyList()) {
         if (launched) return
         launched = true
-        if (diagnosticsEnabled) {
+        if (reportsEnabled) {
             val recent = exits.filter {
                 it.issue.fatal && it.whenMs > maxOf(state.since, state.lastExit) &&
                     it.whenMs in (now() - 604800000)..(now() + 300000) && it.version.matches(versionPattern)
@@ -150,14 +150,14 @@ internal class Telemetry(
     }
 
     private fun reportStartup() {
-        if (!launched || !startupEnabled || startupSent) return
+        if (!launched || !reportsEnabled || startupSent) return
         startupSent = true
         val event = Event(seconds, version)
         startupJob = scope.launch { deliver(event) }
     }
 
     fun record(issue: Issue) {
-        if (!diagnosticsEnabled || issue.fatal) return
+        if (!reportsEnabled || issue.fatal) return
         val time = seconds
         if (lastIssue[issue]?.let { time - it in 0..59 } == true) return
         lastIssue[issue] = time
@@ -183,7 +183,7 @@ internal class Telemetry(
         val body = event.body(state.installation)
         for (attempt in 0..2) {
             while (crash && state.retryAt > now()) wait(state.retryAt - now())
-            if (if (crash) !diagnosticsEnabled else !startupEnabled) return
+            if (!reportsEnabled) return
             if (!event.valid(seconds)) break
             val result = try {
                 send("https://www.feiwenchao.com/api/telemetry/v1/" + endpoint, body)

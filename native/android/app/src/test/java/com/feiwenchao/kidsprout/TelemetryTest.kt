@@ -27,8 +27,8 @@ class TelemetryTest {
         }, { clock }, wait, forget = { saved = null }
     )
 
-    @Test fun firstChoiceIsAtomicAndRememberedEvenWhenBothAreOff() {
-        for (startup in listOf(false, true)) for (diagnostics in listOf(false, true)) {
+    @Test fun singleChoiceIsAtomicAndRememberedAcrossRestarts() {
+        for (enabled in listOf(false, true)) {
             saved = null
             requests.clear()
             var writes = 0
@@ -38,71 +38,80 @@ class TelemetryTest {
             assertTrue(reports.needsInitialChoice)
             assertNull(saved)
             assertTrue(requests.isEmpty())
-            reports.chooseReports(startup, diagnostics)
-            reports.chooseReports(!startup, !diagnostics)
+            reports.chooseReports(enabled)
+            reports.chooseReports(!enabled)
             assertEquals(1, writes)
             assertFalse(reports.needsInitialChoice)
             val installation = JsonParser.parseString(saved).asJsonObject["installation"].asString
-            assertEquals(startup || diagnostics, installation.isNotEmpty())
+            assertEquals(enabled, installation.isNotEmpty())
             reports.record(Issue.DraftWrite)
 
             val restart = client()
             assertFalse(restart.needsInitialChoice)
-            assertEquals(startup, restart.startupEnabled)
-            assertEquals(diagnostics, restart.diagnosticsEnabled)
+            assertEquals(enabled, restart.reportsEnabled)
             restart.start()
             restart.record(Issue.DraftWrite)
-            assertEquals(if (startup) 2 else 0, requests.count { it.first.endsWith("/report") })
-            assertEquals(if (diagnostics) 2 else 0, requests.count { it.first.endsWith("/crash") })
+            assertEquals(if (enabled) 2 else 0, requests.count { it.first.endsWith("/report") })
+            assertEquals(if (enabled) 2 else 0, requests.count { it.first.endsWith("/crash") })
 
-            restart.setStartup(false)
-            restart.setDiagnostics(false)
+            restart.setReportsEnabled(false)
             val later = client()
             assertFalse(later.needsInitialChoice)
-            assertFalse(later.startupEnabled)
-            assertFalse(later.diagnosticsEnabled)
+            assertFalse(later.reportsEnabled)
         }
     }
 
-    @Test fun upgradeKeepsLegacyDecisionEvenAfterTurningEverythingOff() {
-        saved = """{"installation":"${UUID.randomUUID()}","startup":false,"since":0}"""
-        val reports = client()
-        assertFalse(reports.needsInitialChoice)
-        reports.chooseReports(true, true)
-        reports.start()
-        assertFalse(reports.startupEnabled)
-        assertFalse(reports.diagnosticsEnabled)
-        assertTrue(requests.isEmpty())
+    @Test fun upgradeNeverExpandsPartialConsentOrReplaysDeclinedLogs() {
+        for (startup in listOf(false, true)) for (diagnostics in listOf(false, true)) {
+            val installation = UUID.randomUUID().toString()
+            val pending = if (diagnostics) listOf(Event(clock / 1000, "1.0", Issue.DraftRead)) else emptyList()
+            saved = com.google.gson.Gson().toJson(ReportState(installation = installation,
+                startup = startup, since = if (diagnostics) clock else 0, pending = pending))
+            requests.clear()
+            val reports = client()
+            assertFalse(reports.needsInitialChoice)
+            reports.chooseReports(true)
+            reports.start()
+            assertEquals(startup && diagnostics, reports.reportsEnabled)
+            if (startup && diagnostics) {
+                assertEquals(2, requests.size)
+            } else {
+                assertTrue(requests.isEmpty())
+                reports.setReportsEnabled(true)
+                assertTrue(requests.single().first.endsWith("/report"))
+                client().start()
+                assertEquals(0, requests.count { it.first.endsWith("/crash") })
+            }
+        }
     }
 
-    @Test fun optInIsSeparateAndStableAcrossRestart() {
+    @Test fun oneSwitchEnablesBothReportsAndDeduplicatesStartup() {
         val reports = client()
         reports.start()
         reports.record(Issue.ImageExport)
         assertNull(saved)
         assertTrue(requests.isEmpty())
-        reports.setDiagnostics(true)
+        reports.setReportsEnabled(true)
         reports.record(Issue.DraftWrite)
         reports.record(Issue.DraftWrite)
-        assertEquals(1, requests.size)
-        assertEquals("https://www.feiwenchao.com/api/telemetry/v1/crash", requests.single().first)
-        val crash = JsonParser.parseString(requests.single().second).asJsonObject
+        assertEquals(2, requests.size)
+        val crashRequest = requests.single { it.first.endsWith("/crash") }
+        assertEquals("https://www.feiwenchao.com/api/telemetry/v1/crash", crashRequest.first)
+        val crash = JsonParser.parseString(crashRequest.second).asJsonObject
         assertEquals("kid-sprout", crash["app_id"].asString)
         assertEquals("android", crash["os"].asString)
         assertEquals("error", crash["level"].asString)
         assertFalse(crash.has("event"))
         assertEquals(setOf("type", "message"), crash["exception"].asJsonObject.keySet())
-        reports.setStartup(true)
         reports.start()
-        reports.setStartup(false)
-        reports.setStartup(true)
-        reports.setDiagnostics(false)
+        reports.setReportsEnabled(false)
+        reports.record(Issue.DrumPlayback)
+        reports.setReportsEnabled(true)
         val restart = client()
         assertFalse(restart.needsInitialChoice)
         restart.start()
-        restart.record(Issue.DrumPlayback)
         assertEquals(3, requests.size)
-        val events = requests.drop(1).map { (url, body) ->
+        val events = requests.filter { it.first.endsWith("/report") }.map { (url, body) ->
             assertEquals("https://www.feiwenchao.com/api/telemetry/v1/report", url)
             assertTrue(body.toByteArray().size <= 4096)
             val event = JsonParser.parseString(body).asJsonObject
@@ -118,7 +127,7 @@ class TelemetryTest {
 
     @Test fun retryBudgetRespectsRetryAfterWithoutChangingPayload() {
         val reports = client(reply = { if (requests.size == 1) ReportReply(429, 65) else ReportReply(503) })
-        reports.setStartup(true)
+        reports.setReportsEnabled(true)
         reports.start()
         assertEquals(3, requests.size)
         assertEquals(1, requests.toSet().size)
@@ -135,72 +144,70 @@ class TelemetryTest {
 
     @Test fun crashHistoryKeepsOriginalDetailsAndDrainsInBatches() {
         val reports = client(reply = { ReportReply(200, accepted = false) })
-        reports.setDiagnostics(true)
+        reports.setReportsEnabled(true)
         val old = clock
         clock += 60000
         val exits = (0..24).map { SystemExit(old + it * 1000L, "1.0", Issue.NativeCrash) }
         reports.start(exits + SystemExit(old - 1, "ignored", Issue.NativeCrash))
-        assertEquals(5, requests.size)
-        val originals = requests.toList()
+        val originals = requests.filter { it.first.endsWith("/crash") }
+        assertEquals(5, originals.size)
         requests.clear()
         client().start(exits)
-        assertEquals(originals, requests)
+        assertEquals(originals, requests.filter { it.first.endsWith("/crash") })
         val event = JsonParser.parseString(requests.first().second).asJsonObject
         assertEquals("1.0", event["version"].asString)
         assertEquals("fatal", event["level"].asString)
         assertEquals(old / 1000 + 5, event["timestamp"].asLong)
         repeat(4) { client().start(exits) }
-        assertEquals(20, requests.size)
-        assertEquals(20, requests.toSet().size)
+        val crashes = requests.filter { it.first.endsWith("/crash") }
+        assertEquals(20, crashes.size)
+        assertEquals(20, crashes.toSet().size)
     }
 
     @Test fun revocationCancelsPendingAndExpiryDoesNotRequeue() {
-        var cancelled = false
+        var cancelled = 0
         val reports = client(reply = { ReportReply(503) }, wait = {
-            try { awaitCancellation() } finally { cancelled = true }
+            try { awaitCancellation() } finally { cancelled++ }
         })
         reports.start()
-        reports.setDiagnostics(true)
+        reports.setReportsEnabled(true)
         reports.record(Issue.DraftRead)
-        reports.setDiagnostics(false)
-        assertTrue(cancelled)
-        assertFalse(client().diagnosticsEnabled)
+        reports.setReportsEnabled(false)
+        assertEquals(2, cancelled)
+        assertFalse(client().reportsEnabled)
         requests.clear()
         val restart = client(reply = { ReportReply(200) })
-        restart.setDiagnostics(true)
+        restart.setReportsEnabled(true)
         restart.start()
-        assertTrue(requests.isEmpty())
+        assertTrue(requests.single().first.endsWith("/report"))
         restart.record(Issue.ImageExport)
         clock += 604801000L
         client().start()
-        assertEquals(1, requests.size)
+        assertEquals(1, requests.count { it.first.endsWith("/crash") })
     }
 
     @Test fun cannotEnableWhenPersistenceFails() {
         val reports = client(store = { false })
-        reports.chooseReports(true, true)
+        reports.chooseReports(true)
         assertTrue(reports.needsInitialChoice)
-        assertFalse(reports.startupEnabled)
-        assertFalse(reports.diagnosticsEnabled)
-        reports.chooseReports(false, false)
+        assertFalse(reports.reportsEnabled)
+        reports.chooseReports(false)
         assertFalse(reports.needsInitialChoice)
-        reports.setStartup(true)
-        reports.setDiagnostics(true)
+        reports.setReportsEnabled(true)
         reports.start()
         reports.record(Issue.ImageExport)
-        assertFalse(reports.startupEnabled)
-        assertFalse(reports.diagnosticsEnabled)
+        assertFalse(reports.reportsEnabled)
         assertTrue(reports.storageFailure)
         assertTrue(requests.isEmpty())
     }
 
     @Test fun failedSaveDuringWithdrawalDoesNotRestoreOldConsent() {
-        client().setDiagnostics(true)
+        client().setReportsEnabled(true)
         val reports = client(store = { false })
-        assertTrue(reports.diagnosticsEnabled)
-        reports.setDiagnostics(false)
+        assertTrue(reports.reportsEnabled)
+        reports.setReportsEnabled(false)
         assertTrue(reports.storageFailure)
-        assertFalse(reports.diagnosticsEnabled)
-        assertFalse(client().diagnosticsEnabled)
+        assertFalse(reports.reportsEnabled)
+        assertFalse(client().reportsEnabled)
     }
 }

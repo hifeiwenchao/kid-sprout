@@ -7,11 +7,11 @@ final class MacAppUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app.launch()
-        let decline = app.buttons["declineReports"]
-        if decline.waitForExistence(timeout: 2) {
-            XCTAssertFalse(app.buttons["confirmReports"].isEnabled)
-            decline.click()
-            XCTAssertTrue(decline.waitForNonExistence(timeout: 3))
+        let choice = app.buttons["saveReportChoice"]
+        if choice.waitForExistence(timeout: 2) {
+            XCTAssertEqual(choice.label, "拒绝并继续")
+            choice.click()
+            XCTAssertTrue(choice.waitForNonExistence(timeout: 3))
         }
     }
     override func tearDownWithError() throws { app.terminate() }

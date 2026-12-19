@@ -44,24 +44,24 @@ internal class AndroidReports(application: Application) {
     @android.annotation.SuppressLint("UseKtx")
     private fun persist(value: String) = prefs.edit().putString("state", value).commit()
 
-    init { if (client.diagnosticsEnabled) monitor(true) }
+    init { if (client.reportsEnabled) monitor(true) }
 
-    fun chooseReports(startup: Boolean, diagnostics: Boolean) {
+    fun chooseReports(enabled: Boolean) {
         if (!client.needsInitialChoice) return
-        client.chooseReports(startup, diagnostics)
-        if (client.diagnosticsEnabled) monitor(true)
+        client.chooseReports(enabled)
+        if (client.reportsEnabled) monitor(true)
     }
 
-    fun setDiagnostics(enabled: Boolean) {
-        client.setDiagnostics(enabled)
-        monitor(client.diagnosticsEnabled)
+    fun setReportsEnabled(enabled: Boolean) {
+        client.setReportsEnabled(enabled)
+        monitor(client.reportsEnabled)
     }
 
     fun start() {
         if (started) return
         started = true
         scope.launch {
-            val exits = if (client.diagnosticsEnabled) withContext(Dispatchers.IO) {
+            val exits = if (client.reportsEnabled) withContext(Dispatchers.IO) {
                 runCatching { readExits() }.getOrDefault(emptyList())
             } else emptyList()
             client.start(exits)

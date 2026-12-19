@@ -111,33 +111,26 @@ class MainActivity:ComponentActivity(){
     vm.message?.let{message ->AlertDialog(onDismissRequest={vm.message=null},title={Text("温馨提示")},text={Text(message)},confirmButton={TextButton(onClick={vm.message=null}){Text("知道了")}})}
 }
 @Composable private fun FirstReportChoice(reports: AndroidReports) {
-    var startup by rememberSaveable { mutableStateOf(false) }
-    var diagnostics by rememberSaveable { mutableStateOf(false) }
-    val reject = { reports.chooseReports(startup = false, diagnostics = false) }
+    var enabled by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = reject,
+        onDismissRequest = { reports.chooseReports(false) },
         properties = DialogProperties(dismissOnClickOutside = false),
         containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("请家长选择", Modifier.weight(1f))
-                val both = startup && diagnostics
-                TextButton(onClick = { startup = !both; diagnostics = !both }) {
-                    Text(if (both) "取消全选" else "全选两项")
-                }
-            }
-        },
+        title = { Text("请家长选择") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("帮助改进萌呀", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text("两项都可以拒绝，不影响学习。本机会记住您的选择，之后可在家长区随时修改。")
-                ReportOptions(startup, diagnostics, { startup = it }, { diagnostics = it })
+                Text("不开启也能正常学习。本机会记住您的选择，您可以在家长区随时修改。")
+                ReportingSwitch(enabled) { enabled = it }
                 if (reports.client.storageFailure) {
-                    Text("未能保存，尚未开启。请重试或选择全部拒绝。", color = MaterialTheme.colorScheme.error)
+                    Text("未能保存，尚未开启。请重试，或关闭开关后继续。", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
-        confirmButton = { Button(onClick = { reports.chooseReports(startup, diagnostics) }, enabled = startup || diagnostics) { Text("同意所选") } },
-        dismissButton = { OutlinedButton(onClick = reject) { Text("全部拒绝") } }
+        confirmButton = {
+            Button(onClick = { reports.chooseReports(enabled) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (enabled) "同意并继续" else "拒绝并继续")
+            }
+        }
     )
 }
