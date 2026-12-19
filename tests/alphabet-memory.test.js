@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALPHABET } from '../src/courses/alphabet-data.js';
-import { getTracingTemplate } from '../src/drawing-tracing.js';
-import { ALPHABET_MEMORY_SCENES, getAlphabetMemoryScene } from '../src/courses/alphabet-memory.js';
+import { ALPHABET } from '../content/courses/alphabet-data.js';
+import { getTracingTemplate } from '../content/drawing-tracing.js';
+import { ALPHABET_MEMORY_SCENES, getAlphabetMemoryScene } from '../content/courses/alphabet-memory.js';
 
 test('every alphabet lesson has its own shape analogy and paired handwriting scene', () => {
   assert.equal(ALPHABET_MEMORY_SCENES.length, 26);

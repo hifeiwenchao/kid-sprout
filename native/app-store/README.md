@@ -23,7 +23,7 @@
 | 支持 URL | [https://kid.feiwenchao.com/support.html](https://kid.feiwenchao.com/support.html) |
 | 公开支持邮箱 | `hi@feiwenchao.com` |
 
-隐私政策和支持页面已公开发布，此前公网 HTTPS 检查均返回 HTTP `200`；源码分别在 `public/privacy.html` 和 `public/support.html`。中文商店文案见 [metadata.zh-Hans.md](metadata.zh-Hans.md)。私人审核联系资料只保存在 Apple 后台，不写入仓库。
+原站点已下线，表中的支持与隐私 URL 仅作历史记录。新版发布前，请将[隐私政策](privacy.zh-Hans.md)与[支持说明](support.zh-Hans.md)发布至可访问的地址，并更新商店链接和隐私披露。中文商店文案见 [metadata.zh-Hans.md](metadata.zh-Hans.md)。私人审核联系资料只保存在 Apple 后台，不写入仓库。
 
 更换标识会使用独立的应用容器，本轮没有实现跨 Bundle ID 的学习记录或画稿迁移。另一款产品使用的 `com.feiwenchao.kidsprout` 不得用于本应用构建。
 

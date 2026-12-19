@@ -574,7 +574,6 @@ struct AlphabetView: View {
     }
 }
 
-/// These are native shapes and letter blocks, matching the CSS hero artwork.
 private struct CourseLetterArt: View {
     let isAlphabet: Bool
     var body: some View {

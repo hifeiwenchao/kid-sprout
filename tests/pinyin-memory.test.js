@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PINYIN_ITEMS, PINYIN_LESSONS } from '../src/courses/pinyin-data.js';
-import { getPinyinMemory, getToneMemory } from '../src/courses/pinyin-memory.js';
+import { PINYIN_ITEMS, PINYIN_LESSONS } from '../content/courses/pinyin-data.js';
+import { getPinyinMemory, getToneMemory } from '../content/courses/pinyin-memory.js';
 
 test('every taught initial and final has a visual memory scene without changing the curriculum', () => {
   const lessonOrder = PINYIN_LESSONS.map(lesson => lesson.title);
@@ -44,7 +44,9 @@ test('the four tone scenes use their actual direction paths for the traveling ca
   for (let number = 1; number <= 4; number++) {
     const scene = getToneMemory(number);
     assert.ok(scene.title && scene.description);
-    assert.ok(scene.art.includes(`offset-path:path('${expected[number - 1]}')`));
+    assert.equal(scene.frames.length, 3);
+    assert.equal(new Set(scene.frames).size, 3);
+    for (const frame of scene.frames) assert.ok(frame.includes(`d="${expected[number - 1]}"`));
   }
   assert.equal(getToneMemory(0), null);
   assert.equal(getToneMemory(5), null);

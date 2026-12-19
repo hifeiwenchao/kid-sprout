@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NUMBER_VALUES } from '../src/courses/number-data.js';
-import { NUMBER_MEMORY_SCENES, getNumberMemoryScene } from '../src/courses/number-memory.js';
+import { NUMBER_VALUES } from '../content/courses/number-data.js';
+import { NUMBER_MEMORY_SCENES, getNumberMemoryScene } from '../content/courses/number-memory.js';
 
 test('every number lesson has its own local illustration and matching numeral', () => {
   assert.equal(NUMBER_MEMORY_SCENES.length, NUMBER_VALUES.length);

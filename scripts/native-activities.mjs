@@ -1,12 +1,12 @@
-import { GAME_CATALOG } from '../src/game-catalog.js';
-import { NUMBER_VALUES, numberName } from '../src/courses/number-data.js';
-import { buildNumberExtraRounds, NUMBER_EXTRA_GAMES } from '../src/games/number-extras.js';
-import { buildPinyinRounds } from '../src/courses/pinyin-data.js';
-import { buildPinyinExtraRounds, PINYIN_EXTRA_GAMES } from '../src/courses/pinyin-extras.js';
-import { createAlphabetRounds } from '../src/courses/alphabet-data.js';
-import { buildAlphabetExtraRounds, ALPHABET_EXTRA_GAMES } from '../src/courses/alphabet-extras.js';
+import { GAME_CATALOG } from '../content/game-catalog.js';
+import { NUMBER_VALUES, numberName } from '../content/courses/number-data.js';
+import { buildNumberExtraRounds, NUMBER_EXTRA_GAMES } from '../content/games/number-extras.js';
+import { buildPinyinRounds } from '../content/courses/pinyin-data.js';
+import { buildPinyinExtraRounds, PINYIN_EXTRA_GAMES } from '../content/courses/pinyin-extras.js';
+import { createAlphabetRounds } from '../content/courses/alphabet-data.js';
+import { buildAlphabetExtraRounds, ALPHABET_EXTRA_GAMES } from '../content/courses/alphabet-extras.js';
 
-// Every set is reproducible. The client only chooses a set; it runs no website code.
+// Reproducible sets let each native client choose a set without generating rounds at runtime.
 export function seededRandom(seed) {
   let state = 2166136261;
   for (const character of seed) state = Math.imul(state ^ character.codePointAt(0), 16777619) >>> 0;
@@ -28,18 +28,6 @@ const shuffled = (values, random) => {
 };
 const cards = values => values.map(value => ({ value: String(value), label: String(value) }));
 const choices = (answer, pool, count, random) => cards(shuffled([answer, ...shuffled(pool.filter(value => value !== answer), random).slice(0, count - 1)], random));
-
-// Collection boundaries and table rows carry educational meaning. Keep them as
-// line breaks rather than collapsing the HTML into one ambiguous emoji string.
-export function visualText(html) {
-  return String(html)
-    .replace(/<[^>]+aria-label="([^"]+)"[^>]*>/g, '$1\n')
-    .replace(/<\/(?:div|tr)>/g, '\n')
-    .replace(/<\/(?:td|span)>/g, ' ')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(?:amp|lt|gt|quot|#39);/g, entity => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[entity])
-    .split('\n').map(line => line.replace(/[\t ]+/g, ' ').trim()).filter(Boolean).join('\n');
-}
 
 function originalNumberRounds(type, random) {
   if (type === 'trace') return [{ mode: 'trace', scene: 'trace', prompt: '小手描数字：选一位数字朋友，自由描一描。', hint: '临摹不自动判断字形，也不累计游戏奖励，请家长一起看看。', answer: [], choices: cards(NUMBER_VALUES), values: NUMBER_VALUES }];
@@ -106,8 +94,7 @@ export function buildActivities() {
     const id = `${game.subject}-${game.type}`;
     return { id, ...game, sets: Array.from({ length: 8 }, (_, setIndex) => roundsFor(game, seededRandom(`${id}:${setIndex}`)).map((source, roundIndex) => {
       const result = { id: `${id}:${setIndex}:${roundIndex}`, mode: source.mode || 'choice', prompt: source.prompt, answer: (Array.isArray(source.answer) ? source.answer : [source.answer]).map(String), choices: source.choices.map(choice => ({ ...choice, value: String(choice.value), label: String(choice.label) })) };
-      for (const key of ['display', 'speech', 'speechLang', 'hint', 'explanation', 'item', 'max', 'scene', 'count', 'counts', 'values']) if (source[key] !== undefined) result[key] = source[key];
-      if (source.visual) result.visualText = visualText(source.visual);
+      for (const key of ['display', 'speech', 'speechLang', 'hint', 'explanation', 'item', 'max', 'scene', 'count', 'counts', 'values', 'visualText']) if (source[key] !== undefined) result[key] = source[key];
       return result;
     })) };
   }) };

@@ -1,6 +1,6 @@
 # 萌呀启蒙
 
-一款免费的亲子启蒙应用，支持网页、iPhone/iPad、Mac 和 Android 手机/平板，建议家长陪伴使用。无账号、广告或内购，学习记录保存在当前设备，不跨端同步。
+一款免费的亲子启蒙应用，支持 iPhone、iPad、Mac 和 Android 手机及平板，建议家长陪伴使用。无账号、广告或内购，学习记录保存在当前设备，不跨端同步。
 
 ## 主要功能
 
@@ -11,31 +11,28 @@
 
 拼音点读为合成语音的例字读音参考，不等同于标准拼音音素录音；音色与可用性取决于设备语音。课程与练习为自主制作的辅助内容，不使用教材原图。
 
-## 网页开发
+## 原生客户端
 
-使用原生 JavaScript、CSS、SVG 和 Vite。
+| 平台 | 最低系统 | 开发入口 |
+| --- | --- | --- |
+| [iPhone / iPad](native/ios/README.md) | iOS 17 | Xcode 打开 `native/ios/KidSprout.xcodeproj`，选择 `KidSprout` |
+| [Mac](native/macos/README.md) | macOS 14 | 同一工程选择 `KidSproutMac` |
+| [Android 手机 / 平板](native/android/README.md) | Android 8.0 | Android Studio 打开 `native/android` |
 
-```sh
-npm install
-npm run dev
-```
+各端直接打包 [native/shared](native/shared/README.md) 中的离线资源，不需要启动服务。详见[原生客户端文档](native/README.md)和[验证记录](native/VALIDATION.md)。
 
-打开终端输出的网址。其他常用命令：
+## 维护离线内容
 
-```sh
-npm test         # 课程、题库、游戏与进度测试
-npm run build    # 生产构建
-npm run preview  # 预览构建
-```
-
-浏览器回归测试覆盖 Chromium 和 WebKit。
+[content](content/) 存放课程数据、题库生成规则、临摹路径和插画源文件。普通应用构建直接使用已提交的 JSON 和 PNG。修改内容时，在仓库根目录使用 Node.js 22 运行：
 
 ```sh
-npx playwright install chromium webkit
-npm run test:browser
+npm ci
+npm run native:content           # 更新离线资源
+npm run native:content -- --check # 核对生成结果
+npm test                         # 验证课程、题库和插画
 ```
 
-网页三科在手动完成课程后记录进度，游戏奖励单独累计，兼容已有学习记录。数字课按点过的不同水果计数。
+提交内容变更时，请同时提交源文件和对应的生成结果。
 
 ## 可选的启动统计与异常日志
 
@@ -44,31 +41,7 @@ npm run test:browser
 - `POST /api/telemetry/v1/report`：每次成功启动最多一个事件，失败重试复用原事件编号，退出后不补发。
 - `POST /api/telemetry/v1/crash`：仅发送预设错误类别和必要的诊断字段。离线最多保留 20 条，7 天过期，每次启动最多补发 5 条。关闭开关会清除对应待发记录。
 
-不上传学习记录、画作或原始异常文本。详见[隐私政策](public/privacy.html)。网页仅在生产构建的顶层页面上报，开发热更新不发送。`vite preview` 和 Docker 内的 Nginx 通过同源路径转发至 API；其他静态部署方式需配置同样的转发。自动化测试拦截请求，不写入生产统计。
-
-## Docker 本地部署
-
-安装并启动 Docker（含 Compose），在项目目录执行：
-
-```sh
-docker network create depends_proxy 2>/dev/null || true
-docker compose up -d --build
-```
-
-访问 <http://localhost:8080>。可通过 `KID_SPROUT_PORT=3000 docker compose up -d --build` 更换端口；源码更新后重新执行构建命令。
-
-```sh
-docker compose logs -f  # 查看日志
-docker compose down    # 停止服务
-```
-
-容器内的 [Nginx 配置](deploy/nginx/web.conf) 提供静态资源并转发上述两个接口。原站点 `kid.feiwenchao.com` 已下线，[原外部代理配置](deploy/nginx/kid-sprout.conf) 仅作参考。
-
-## 原生客户端
-
-Apple 端使用 SwiftUI，Android 端使用 Kotlin / Jetpack Compose，共用离线课程、题库与插画，不使用 WebView。支持 iOS 17+、macOS 14+ 和 Android 8+。
-
-运行与打包方式见 [原生客户端文档](native/README.md)，验证范围见 [验证记录](native/VALIDATION.md)。
+不上传学习记录、画作或原始异常文本。详见[隐私政策](native/app-store/privacy.zh-Hans.md)与[支持说明](native/app-store/support.zh-Hans.md)。
 
 ## 联系作者
 

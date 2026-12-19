@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const extras = await import('../src/games/number-extras.js').catch(error => {
+const extras = await import('../content/games/number-extras.js').catch(error => {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return {};
   throw error;
 });
@@ -60,7 +60,7 @@ test('all new games produce five usable rounds at both random boundaries', () =>
           for (const answer of answers) assert.equal(values.filter(value => value === answer).length, 1);
           assert.ok(values.some(value => !answers.includes(value)), `${game.type}: has a real alternative`);
         }
-        if (round.visual) assert.doesNotMatch(round.visual, /<script|\bon\w+\s*=/i);
+        if (round.visualText) assert.doesNotMatch(round.visualText, /<[^>]*>/);
       }
     }
     assert.deepEqual(extras.buildNumberExtraRounds(game.type, seededRandom(75)), extras.buildNumberExtraRounds(game.type, seededRandom(75)));
@@ -152,9 +152,13 @@ test('ten frame asks how many empty spaces remain and renders exactly ten spaces
   for (const round of rounds) {
     const filled = Number(round.display.match(/已种 (\d+) 朵花/)[1]);
     assert.equal(Number(round.answer) + filled, 10);
-    assert.equal((round.visual.match(/<td\b/g) ?? []).length, 10);
-    assert.equal((round.visual.match(/🌼/gu) ?? []).length, filled);
-    assert.match(round.visual, /aria-label=/);
+    const [caption, ...rows] = round.visualText.split('\n');
+    assert.ok(caption.includes(`前 ${filled} 个`));
+    assert.equal(rows.length, 2);
+    for (const row of rows) assert.equal(row.split(' ').length, 5);
+    const cells = rows.flatMap(row => row.split(' '));
+    assert.equal(cells.filter(cell => cell === '🌼').length, filled);
+    assert.equal(cells.filter(cell => cell === '○').length, Number(round.answer));
   }
 });
 

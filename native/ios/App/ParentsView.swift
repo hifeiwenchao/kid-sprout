@@ -156,9 +156,9 @@ struct ParentsView: View {
     }
     private var storageExplanation: String {
         #if os(macOS)
-        "学习记录和画作保存在本机应用数据目录，与网页及手机独立。移除 .app 不会自动删除这些记录。"
+        "学习记录和画作只保存在这台 Mac 上，不会跨设备同步。移除 .app 不会自动删除这些记录。"
         #else
-        "学习记录和画作保存在本机，与网页版独立。删除应用会移除这些本地记录。"
+        "学习记录和画作只保存在本机，不会跨设备同步。删除应用会移除这些本地记录。"
         #endif
     }
 }

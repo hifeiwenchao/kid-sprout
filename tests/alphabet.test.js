@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const alphabet = await import('../src/courses/alphabet-data.js').catch(error => {
+const alphabet = await import('../content/courses/alphabet-data.js').catch(error => {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return {};
   throw error;
 });
@@ -30,14 +30,6 @@ test('small study groups cover A to Z once without overwhelming the card grid', 
   assert.ok(Array.isArray(alphabet.ALPHABET_GROUPS), 'exports the learning groups');
   assert.equal(alphabet.ALPHABET_GROUPS.flatMap(group => group.letters).join(''), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
   assert.ok(alphabet.ALPHABET_GROUPS.every(group => group.letters.length <= 8 && group.letters.length > 0));
-});
-
-test('continue learning skips familiar letters while an explicit card remains selectable', () => {
-  assert.equal(typeof alphabet.getAlphabetLesson, 'function');
-  const learned = new Set(['A', 'B']);
-  assert.equal(alphabet.getAlphabetLesson(learned).id, 'C');
-  assert.equal(alphabet.getAlphabetLesson(learned, 'a').id, 'A');
-  assert.equal(alphabet.getAlphabetLesson(new Set('ABCDEFGHIJKLMNOPQRSTUVWXYZ')).id, 'A');
 });
 
 test('matching rounds ask for the lowercase partner and offer one correct card', () => {
@@ -89,25 +81,4 @@ test('order rounds remain consecutive at the alphabet edges and hide only the an
 test('unknown game modes fail clearly instead of opening a broken round', () => {
   assert.equal(typeof alphabet.createAlphabetRounds, 'function');
   assert.throws(() => alphabet.createAlphabetRounds('unknown'), /Unknown alphabet game/);
-});
-
-test('a wrong answer can be retried and a correct round cannot advance twice', () => {
-  assert.equal(typeof alphabet.createAlphabetSession, 'function');
-  const session = alphabet.createAlphabetSession([
-    { target: 'A', answer: 'a' },
-    { target: 'B', answer: 'b' },
-  ]);
-  assert.equal(session.advance(), 'ignored');
-  assert.equal(session.submit('b'), 'retry');
-  assert.equal(session.current.target, 'A');
-  assert.equal(session.submit('a'), 'correct');
-  assert.equal(session.submit('a'), 'ignored');
-  assert.equal(session.advance(), 'next');
-  assert.equal(session.advance(), 'ignored');
-  assert.equal(session.current.target, 'B');
-  assert.equal(session.submit('b'), 'correct');
-  assert.equal(session.advance(), 'complete');
-  assert.equal(session.advance(), 'ignored');
-  assert.equal(session.submit('b'), 'ignored');
-  assert.equal(session.completed, true);
 });

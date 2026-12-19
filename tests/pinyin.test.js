@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PINYIN_LESSONS, PINYIN_PROGRESS_IDS, PINYIN_ITEMS, PINYIN_SOURCES, buildPinyinRounds } from '../src/courses/pinyin-data.js';
-import { renderPinyinPage, createPinyinCourse } from '../src/courses/pinyin.js';
+import { PINYIN_LESSONS, PINYIN_ITEMS, PINYIN_SOURCES, buildPinyinRounds } from '../content/courses/pinyin-data.js';
 
 test('2024教材的14课顺序及三个单元完整保留，y w独立为第9课', () => {
   assert.deepEqual(PINYIN_LESSONS.map(lesson => lesson.symbols.join(' ')), [
@@ -9,8 +8,8 @@ test('2024教材的14课顺序及三个单元完整保留，y w独立为第9课'
     'ai ei ui', 'ao ou iu', 'ie üe er', 'an en in un ün', 'ang eng ing ong',
   ]);
   assert.deepEqual(PINYIN_LESSONS.map(lesson => lesson.unit), [2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
-  assert.deepEqual(PINYIN_PROGRESS_IDS, Array.from({ length: 14 }, (_, i) => `lesson-${i + 1}`));
-  assert.equal(new Set(PINYIN_PROGRESS_IDS).size, 14);
+  assert.deepEqual(PINYIN_LESSONS.map(lesson => lesson.id), Array.from({ length: 14 }, (_, i) => `lesson-${i + 1}`));
+  assert.equal(new Set(PINYIN_LESSONS.map(lesson => lesson.id)).size, 14);
   assert.ok(PINYIN_SOURCES.some(source => source.url.includes('shimengyuan.com/jiaocais/1n2589.html')));
 });
 
@@ -60,14 +59,4 @@ test('三个游戏都生成5关唯一正确选项，固定随机源可重复且�
   }
   assert.equal(JSON.stringify(PINYIN_LESSONS), snapshot);
   assert.throws(() => buildPinyinRounds('unknown'), /Unknown/);
-});
-
-test('学习页渲染14个可操作课次和20种游戏，并公开约定接口', () => {
-  const html = renderPinyinPage();
-  assert.equal((html.match(/data-pinyin-lesson="lesson-/g) || []).length, 14);
-  assert.equal((html.match(/data-play="pinyin:/g) || []).length, 20);
-  assert.match(html, /2024/);
-  assert.match(html, /例字读音参考/);
-  const course = createPinyinCourse({ learned: new Set() });
-  for (const method of ['bind', 'openLesson', 'startGame', 'refreshProgress']) assert.equal(typeof course[method], 'function');
 });

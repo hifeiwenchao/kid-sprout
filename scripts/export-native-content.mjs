@@ -1,14 +1,14 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { NUMBER_VALUES, numberName } from '../src/courses/number-data.js';
-import { PINYIN_ITEMS, PINYIN_LESSONS, PINYIN_SOURCES, PINYIN_TONES } from '../src/courses/pinyin-data.js';
-import { ALPHABET, ALPHABET_GROUPS } from '../src/courses/alphabet-data.js';
-import { NUMBER_MEMORY_SCENES } from '../src/courses/number-memory.js';
-import { ALPHABET_MEMORY_SCENES } from '../src/courses/alphabet-memory.js';
-import { getPinyinMemory, getToneMemory } from '../src/courses/pinyin-memory.js';
-import { TRACING_GROUPS, getTracingTemplate } from '../src/drawing-tracing.js';
-import { NUMBER_COUNTING_ITEMS, EMPTY_BASKET_SVG } from '../src/courses/number-illustrations.js';
-import { trainEngine, rabbit, bear, cookie } from '../src/games/number-game-art.js';
+import { NUMBER_VALUES, numberName } from '../content/courses/number-data.js';
+import { PINYIN_ITEMS, PINYIN_LESSONS, PINYIN_SOURCES, PINYIN_TONES } from '../content/courses/pinyin-data.js';
+import { ALPHABET, ALPHABET_GROUPS } from '../content/courses/alphabet-data.js';
+import { NUMBER_MEMORY_SCENES } from '../content/courses/number-memory.js';
+import { ALPHABET_MEMORY_SCENES } from '../content/courses/alphabet-memory.js';
+import { getPinyinMemory, getToneMemory } from '../content/courses/pinyin-memory.js';
+import { TRACING_GROUPS, getTracingTemplate } from '../content/drawing-tracing.js';
+import { NUMBER_COUNTING_ITEMS, EMPTY_BASKET_SVG } from '../content/courses/number-illustrations.js';
+import { trainEngine, rabbit, bear, cookie } from '../content/games/number-game-art.js';
 import { buildActivities } from './native-activities.mjs';
 
 export { buildActivities } from './native-activities.mjs';
@@ -23,7 +23,7 @@ const memorySources = () => [
 const frameNames = scene => [0, 1, 2].map(stage => `memory_${scene.subject}_${safeSymbol(scene.symbol)}_${stage}`);
 const tracingTemplates = () => TRACING_GROUPS.flatMap(group => group.characters.map(character => ({ id: `${group.id}:${character}`, group: group.id, label: character, asset: `guide_${group.id}_${safeSymbol(character)}` })));
 
-// Keep the mobile bundle a plain, versioned document with no executable web code.
+// Native clients read a versioned, offline snapshot.
 export function buildCurriculum() {
   return structuredClone({
     schemaVersion: 1,
@@ -47,31 +47,9 @@ export function buildCurriculum() {
 }
 
 function memoryFrame(scene, stage) {
-  // resvg has no browser CSS motion-path implementation. Place the tone car
-  // explicitly at the corresponding point on the original road instead.
-  const points = scene.symbol === 'ā' ? [[12, 25], [50, 25], [88, 25]]
-    : scene.symbol === 'á' ? [[12, 66], [50, 44], [88, 22]]
-    : scene.symbol === 'ǎ' ? [[12, 35], [45, 72], [88, 20]]
-    : [[12, 22], [50, 47], [88, 72]];
-  let svg = scene.art.replace(/style="offset-path:[^"]+"/g, `transform="translate(${points[stage].join(' ')})"`);
-  // The source's few text labels become paths as well. No installed font can
-  // change the committed images or leave a Chinese label blank on Linux.
-  if (scene.subject === 'alphabet') {
-    const big = 'M12 42H88 M52 12C52 59 37 79 10 94 M51 42C58 69 72 86 92 94';
-    const small = 'M50 10V81Q50 95 37 87 M25 39Q19 62 9 73 M73 39Q83 57 90 72';
-    const write = 'M12 10H88V32 M12 10V31 M31 31H70 M30 31L24 58H78L72 85Q70 96 53 89 M11 72H88';
-    for (const [x, glyph] of [[80, big], [240, small]]) {
-      svg = svg.replace(new RegExp(`<text x="${x}" y="172">[^<]*</text>`), `<g transform="translate(${x - 10} 162) scale(.1)" fill="none" stroke="#9aa38d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="${glyph}"/><path transform="translate(105 0)" d="${write}"/></g>`);
-    }
-  } else if (['ā', 'á', 'ǎ', 'à'].includes(scene.symbol)) {
-    const a = getTracingTemplate('alphabet', 'Aa').glyphs[1].paths;
-    const mark = { ā: 'M29 30H72', á: 'M35 36L67 15', ǎ: 'M27 17L49 35L74 14', à: 'M33 15L68 36' }[scene.symbol];
-    const label = `<g transform="translate(145 137) scale(.3)" fill="none" stroke="#6c8b63" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">${[...a, mark].map(path => `<path d="${path}"/>`).join('')}</g>`;
-    svg = svg.replace(/<text\b[^>]*>[\s\S]*?<\/text>/g, label);
-  }
+  const svg = scene.frames ? scene.frames[stage] : scene.art;
   const styles = `<style>.memory-art-object{opacity:${[1, .85, .65][stage]}}.memory-art-shape{opacity:${[.12, .6, 1][stage]}}.memory-art-accent{opacity:${[.6, 1, .8][stage]}}</style>`;
-  svg = svg.replace(/(<svg\b[^>]*>)/, `$1${styles}`);
-  return svg;
+  return svg.replace(/(<svg\b[^>]*>)/, `$1${styles}`);
 }
 
 function tracingSVG(template) {
@@ -90,7 +68,7 @@ export async function buildIllustrations() {
     const source = svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
     assets.set(name, Buffer.from(new Resvg(source, { fitTo: { mode: 'width', value: width }, font: { loadSystemFonts: false } }).render().asPng()));
   };
-  add('number_garden', await readFile(new URL('../public/number-garden.svg', import.meta.url), 'utf8'), 1200);
+  add('number_garden', await readFile(new URL('../content/number-garden.svg', import.meta.url), 'utf8'), 1200);
   NUMBER_COUNTING_ITEMS.forEach(({ motif }, index) => add(`number_motif_${index}`, `<svg viewBox="0 0 34 36">${motif}</svg>`, 204));
   add('empty_basket', EMPTY_BASKET_SVG, 336);
   add('train_engine', trainEngine, 400);
@@ -119,7 +97,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       console.error(`原生资源已过期（${stale.length} 个），请运行 npm run native:content。`);
       process.exitCode = 1;
     } else {
-      console.log(`原生课程、60 款游戏和 ${files.size - 2} 张插画与网页一致。`);
+      console.log(`原生课程、60 款游戏和 ${files.size - 2} 张插画与源文件一致。`);
     }
   } else {
     await mkdir(new URL('illustrations/', directory), { recursive: true });

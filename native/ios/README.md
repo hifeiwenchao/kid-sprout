@@ -1,6 +1,6 @@
 # 萌呀启蒙 · iPhone / iPad
 
-SwiftUI、PencilKit与AVFoundation实现，最低iOS17。按网页版设计组织六入口、三个完整学科、60游戏、88记忆场景、课内临摹和自由画板。所有内容离线，无WebView或第三方运行依赖，详细范围见[原生说明](../README.md)。
+SwiftUI、PencilKit与AVFoundation实现，最低iOS17。提供六个入口、三个完整学科、60游戏、88记忆场景、课内临摹和自由画板。所有内容离线，无WebView或第三方运行依赖，详细范围见[原生说明](../README.md)。
 
 ## 在Xcode运行
 
@@ -62,7 +62,7 @@ node native/ios/scripts/GenerateMacIcons.cjs
 - 系统中文/英语语音分别播放例字、字母名/单词；数字儿歌按实际语音结束回调逐句突出，可暂停和点句播放。
 - 画板固定1000×700，手指与Apple Pencil都可画。保留旧raw PKDrawing草稿，新v2文件将笔迹与底稿一起原子保存。换底稿清墨可撤销恢复，橡皮/清空不会擦掉底稿。
 - PNG为2000×1400白底，包含底稿、不含网格/辅助线；经家长确认后调用系统分享。原生全屏画板避免两个页面争用同一PKCanvasView。
-- 学习记录使用UserDefaults，兼容v1数字存档；拼音按lesson-1…14、字母按A…Z记录。与网页/Android/Mac独立；删除应用会移除本地记录，撤销栈不跨重启保留。
+- 学习记录使用UserDefaults，兼容v1数字存档；拼音按lesson-1…14、字母按A…Z记录。与 Android 和 Mac 的存档独立；删除应用会移除本地记录，撤销栈不跨重启保留。
 
 ## App Store 迁移
 

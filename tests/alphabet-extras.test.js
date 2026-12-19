@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALPHABET } from '../src/courses/alphabet-data.js';
+import { ALPHABET } from '../content/courses/alphabet-data.js';
 
-const extras = await import('../src/courses/alphabet-extras.js').catch(error => {
+const extras = await import('../content/courses/alphabet-extras.js').catch(error => {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return {};
   throw error;
 });

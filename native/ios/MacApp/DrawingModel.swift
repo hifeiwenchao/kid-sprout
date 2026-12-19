@@ -64,8 +64,7 @@ struct DrawingDraft: Codable, Sendable {
             var draft = try JSONDecoder().decode(DrawingDraft.self, from: Data(contentsOf: draftURL))
             guard [1, 2].contains(draft.version), draft.strokes.allSatisfy({ Self.isValid($0, version: draft.version) }), draft.templateID == nil || DrawingTemplateAsset.name(draft.templateID) != nil else { throw DrawingError.invalidDraft }
             if draft.version == 1 {
-                // Old indices used six system colors; never reinterpret those indices
-                // through the new twelve-color website palette.
+                // Version 1 indices refer to six system colors, not the current twelve-color palette.
                 for index in draft.strokes.indices where draft.strokes[index].colorHex == nil {
                     draft.strokes[index].colorHex = Self.hex(Self.legacyPalette[draft.strokes[index].colorIndex])
                     if draft.strokes[index].erasing { draft.strokes[index].eraserScale = 3 }

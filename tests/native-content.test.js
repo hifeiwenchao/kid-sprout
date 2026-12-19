@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as nativeExport from '../scripts/export-native-content.mjs';
-import { NUMBER_VALUES, numberName } from '../src/courses/number-data.js';
-import { PINYIN_ITEMS, PINYIN_LESSONS, PINYIN_TONES } from '../src/courses/pinyin-data.js';
-import { ALPHABET, ALPHABET_GROUPS } from '../src/courses/alphabet-data.js';
-import { GAME_CATALOG } from '../src/game-catalog.js';
+import { NUMBER_VALUES, numberName } from '../content/courses/number-data.js';
+import { PINYIN_ITEMS, PINYIN_LESSONS, PINYIN_TONES } from '../content/courses/pinyin-data.js';
+import { ALPHABET, ALPHABET_GROUPS } from '../content/courses/alphabet-data.js';
+import { GAME_CATALOG } from '../content/game-catalog.js';
 
 const { buildCurriculum } = nativeExport;
 
@@ -94,7 +94,7 @@ test('native visual descriptions retain separate collections and the two five-ce
   assert.equal(scenes.picnic, 'picnic');
 });
 
-test('native exports can be modified without mutating the website curriculum', () => {
+test('native exports can be modified without mutating the source curriculum', () => {
   const original = JSON.stringify(buildCurriculum());
   const modified = buildCurriculum();
   modified.pinyin.lessons[0].symbols.push('invalid');

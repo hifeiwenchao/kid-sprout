@@ -1,5 +1,4 @@
 node_modules/
-dist/
 .DS_Store
 .superpowers/
 native/ios/.build/
@@ -17,5 +16,3 @@ native/android/*.keystore
 native/android/keystore.properties
 native/android/.idea/
 native/artifacts/
-/test-results/
-/playwright-report/

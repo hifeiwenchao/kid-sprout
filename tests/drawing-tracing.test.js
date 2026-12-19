@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACING_GROUPS, getTracingTemplate, drawTracingGuide } from '../src/drawing-tracing.js';
+import { TRACING_GROUPS, getTracingTemplate } from '../content/drawing-tracing.js';
 
 test('tracing offers 37 templates covering 0 to 10 and all paired uppercase / lowercase letters', () => {
   assert.deepEqual(TRACING_GROUPS.map(group => group.characters.join(',')), [
@@ -47,11 +47,4 @@ test('10 uses separately positioned 1 and 0 guides within a wider template', () 
   assert.deepEqual(ten.glyphs[0].paths, getTracingTemplate('numbers', '1').glyphs[0].paths);
   assert.deepEqual(ten.glyphs[1].paths, getTracingTemplate('numbers', '0').glyphs[0].paths);
   assert.throws(() => ten.glyphs[0].paths.push('M0 0'), TypeError);
-});
-
-test('returning to free drawing clears the guide without painting anything', () => {
-  const calls = [];
-  drawTracingGuide({ clearRect: (...args) => calls.push(args) }, null);
-  assert.deepEqual(calls, [[0, 0, 1200, 900]]);
-  drawTracingGuide(null, getTracingTemplate('alphabet', 'Gg'));
 });

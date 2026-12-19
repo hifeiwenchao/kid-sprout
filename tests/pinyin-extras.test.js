@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PINYIN_EXTRA_GAMES, buildPinyinExtraRounds } from '../src/courses/pinyin-extras.js';
-import { PINYIN_LESSONS } from '../src/courses/pinyin-data.js';
+import { PINYIN_EXTRA_GAMES, buildPinyinExtraRounds } from '../content/courses/pinyin-extras.js';
+import { PINYIN_LESSONS } from '../content/courses/pinyin-data.js';
 
 const allRounds = type => [0, .23, .71, 1].flatMap(value => buildPinyinExtraRounds(type, () => value));
 const selectedValues = (round, valid) => round.choices.map(choice => choice.value).filter(value => valid.has(value)).sort();

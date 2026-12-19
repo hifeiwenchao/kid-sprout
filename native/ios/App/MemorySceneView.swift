@@ -3,7 +3,7 @@ import SwiftUI
 import KidSproutCore
 #endif
 
-/// A finite, silent story using the same three illustrations as the web lesson.
+/// A finite, silent story using the three offline illustrations for this lesson.
 struct MemorySceneView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
