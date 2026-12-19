@@ -52,7 +52,9 @@ struct DrawingDraft: Codable, Sendable {
     private var undoActions: [Action] = []
     private var redoActions: [Action] = []
 
-    init(storageURL: URL? = nil, illustrationDirectory: URL? = nil) {
+    private let report: (SproutIssue) -> Void
+    init(storageURL: URL? = nil, illustrationDirectory: URL? = nil, report: @escaping (SproutIssue) -> Void = { _ in }) {
+        self.report = report
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         draftURL = storageURL ?? support.appendingPathComponent("com.feiwenchao.kidsprout.mac", isDirectory: true).appendingPathComponent("drawing-v1.json")
         writer = DrawingDraftWriter(url: draftURL)
@@ -74,6 +76,7 @@ struct DrawingDraft: Codable, Sendable {
             showGrid = draft.showGrid ?? false
         } catch {
             unreadableDraft = true
+            report(.draftRead)
             saveError = "草稿暂时无法读取，已打开空白画纸。原文件会保留，新作会在绘画后保存。"
         }
     }
@@ -143,6 +146,7 @@ struct DrawingDraft: Codable, Sendable {
     }
     private func reportSave(_ saved: Bool) {
         if saved { unreadableDraft = false }
+        else { report(.draftWrite) }
         saveError = saved ? nil : "草稿未能保存，画作仍在当前窗口。请检查本机存储空间后重试。"
     }
     func guideImage() -> CGImage? {
@@ -184,7 +188,7 @@ struct DrawingDraft: Codable, Sendable {
     }
     @discardableResult func exportPNG(to url: URL) -> Bool {
         do { endStroke(); try pngData().write(to: url, options: .atomic); exportError = nil; return true }
-        catch { exportError = "图片保存失败，请检查所选位置的写入权限和存储空间后重试。"; return false }
+        catch { report(.imageExport); exportError = "图片保存失败，请检查所选位置的写入权限和存储空间后重试。"; return false }
     }
     static func render(_ strokes: [DrawingStroke], in context: CGContext) {
         context.saveGState(); context.beginTransparencyLayer(auxiliaryInfo: nil)

@@ -10,7 +10,7 @@ import AppKit
 struct KidSproutApp: App {
     @AppStorage("sprout-appearance") private var appearance: AppAppearance = .system
     @StateObject private var model = AppModel()
-    @StateObject private var board = DrawingModel()
+    @StateObject private var board = DrawingModel(report: { Telemetry.shared.record($0) })
     init() {
         #if os(macOS) && DEBUG
         let arguments = ProcessInfo.processInfo.arguments
@@ -127,6 +127,9 @@ struct RootView: View {
             }.background(Sprout.background).foregroundStyle(Sprout.ink)
         }
         .onChange(of: area) { _, _ in model.stopSpeaking() }
+        .onAppear {
+            Telemetry.shared.start(success: model.curriculum != nil && model.activities != nil)
+        }
         .sheet(item: $model.activeGame, onDismiss: { model.stopSpeaking() }) { GamePlayerView(game: $0).environmentObject(model) }
         .sheet(isPresented: $showAuthor) { AuthorView().environmentObject(model) }
         .sheet(isPresented: $showParents) { NavigationStack { ParentsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showParents = false } } } }.frame(idealWidth: 650, idealHeight: 750) }

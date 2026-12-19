@@ -269,3 +269,20 @@ dialog .alphabet-group-picker button[aria-pressed="true"] { border-width: 2px; }
   .hub-main *, dialog, dialog * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
   .hub-game-card:hover, .subject-card:hover, .hub-game-card:active, .subject-card:active { transform: none; }
 }
+
+.report-settings { text-align: left; padding: 18px; background: #f2f6eb; border-radius: 18px; margin: 0 0 22px; color: #37533c; }
+.report-settings h3 { font-size: 16px; margin: 0 0 6px; }
+.report-settings p, .report-settings small { display: block; margin: 4px 0; color: #54684e; font-size: 12px; line-height: 1.7; }
+.report-settings > label { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; cursor: pointer; font-size: 14px; gap: 12px; }
+.report-settings > label + label { border-top: 1px solid #d8e3d0; }
+.report-settings [role="switch"] { flex: none; appearance: none; width: 46px; height: 28px; border-radius: 20px; padding: 4px; background: #889483; cursor: pointer; margin: 0; }
+.report-settings [role="switch"]::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: white; }
+.report-settings [role="switch"]:checked { background: #42734f; }
+.report-settings [role="switch"]:checked::before { transform: translateX(18px); }
+.report-settings form:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; margin-top: 12px; gap: 8px; font-size: 14px; }
+.report-settings form label { width: 100%; line-height: 1.7; }
+.report-settings form input, .report-settings form button { border: 1px solid #b9ccb0; color: #37533c; background: white; border-radius: 12px; min-height: 44px; padding: 8px 12px; }
+.report-settings form input { font-size: 16px; min-width: 105px; flex: 1 1 110px; }
+.report-settings form [type="submit"] { background: #42734f; color: white; }
+.report-settings :focus-visible { outline: 3px solid #54814a; outline-offset: 3px; }
+.report-settings [role="status"]:empty { display: none; }

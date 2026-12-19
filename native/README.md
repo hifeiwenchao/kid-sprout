@@ -1,6 +1,6 @@
 # 萌呀启蒙 · 全端原生应用
 
-iPhone/iPad/Mac使用SwiftUI，iOS画板使用PencilKit，Mac画板使用AppKit；Android手机/平板使用Kotlin、Jetpack Compose和Canvas。所有端以本仓库网页版为设计、课程和玩法基准，使用相同离线资源，不使用WebView或运行网页JavaScript。免费，无账号、广告、打赏、内购或后端。
+iPhone/iPad/Mac使用SwiftUI，iOS画板使用PencilKit，Mac画板使用AppKit；Android手机/平板使用Kotlin、Jetpack Compose和Canvas。所有端以本仓库网页版为设计、课程和玩法基准，使用相同离线资源，不使用WebView或运行网页JavaScript。免费，无账号、广告、打赏或内购，学习可离线使用。
 
 ## 内容与页面
 
@@ -46,6 +46,12 @@ npm run native:test:mac-drawing
 学习记录及画作在当前设备保存，兼容已有数字学习进度与画稿。Apple保留1000×700稿纸和2000×1400导出；Android旧正方形画稿保留原比例，选择新底稿后使用1000×700新稿，撤销可恢复旧稿。撤销栈不跨进程重启保存。各端与网页不共享存档、不联网同步。
 
 移动端卸载/清除应用数据会移除本地记录；Mac移除`.app`后数据仍保留。点读音色/离线可用性取决于系统语音，静音时可用图文和游戏提示。邮件和作品导出需先经过家长算术验证，再由系统邮件/分享/保存面板继续，不会自动发送邮件或作品。
+
+家长在“帮助改进萌呀”中可分别授权启动统计和异常日志，两项默认关闭。各端以 `kid-sprout` 为应用标识，使用独立的随机安装编号，仅发送预设字段。Apple 使用 MetricKit 接收系统提供的崩溃诊断，Android 使用系统退出记录或未捕获异常处理器。详见[上报约定](../README.md#可选的启动统计与异常日志)。
+
+包含此功能的新包尚未提审。发布前请更新商店隐私披露，并将[隐私政策](../public/privacy.html)和[支持页](../public/support.html)发布到可访问的地址；原站点已下线。
+
+### 历史提交记录（截至 2026-11-20）
 
 本地测试包在Git忽略的`native/artifacts/`，旧测试包不等同于商店交付物。Apple 两端主应用已按用户要求由 `com.feiwenchao.mengya` 改为 `com.feiwenchao.kid-sprout`，当前版本 `1.0.0`（build `2`）。新标识已在 Apple Developer 注册，iOS 与 Mac 签名归档均完成并通过实际包信息与 codesign 校验；对应构建已上传并在 App Store Connect 处理完成。iOS 审核提交 `a198cc45-3460-4ce3-adb9-f9ab97e63323`、macOS 审核提交 `d20238f9-2c11-4871-9bde-bf90db8d18fc` 在 2026-11-19 提交后均显示“等待审核”。2026-11-20 Mac 因需要补充资料被拒，iOS 仍等待审核；版本采用手动发布，尚未上线。iOS 自动签名，Mac Release 自动签名、Debug 保持本地 ad hoc；Android 交付物仍为 debug 签名。
 

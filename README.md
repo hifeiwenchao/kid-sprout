@@ -1,6 +1,6 @@
 # 萌呀启蒙
 
-一款免费的亲子启蒙应用，支持网页、iPhone/iPad、Mac 和 Android 手机/平板，建议家长陪伴使用。无账号、广告、内购或后端服务，学习记录保存在当前设备，不跨端同步。
+一款免费的亲子启蒙应用，支持网页、iPhone/iPad、Mac 和 Android 手机/平板，建议家长陪伴使用。无账号、广告或内购，学习记录保存在当前设备，不跨端同步。
 
 ## 主要功能
 
@@ -37,7 +37,16 @@ npm run test:browser
 
 网页三科在手动完成课程后记录进度，游戏奖励单独累计，兼容已有学习记录。数字课按点过的不同水果计数。
 
-## Docker 部署
+## 可选的启动统计与异常日志
+
+家长区 → **帮助改进萌呀**，两项默认关闭，分别通过家长验证后开启。首次开启时生成本次安装独有的随机 UUID。各端统一使用 `app_id: kid-sprout`，向 `https://www.feiwenchao.com` 发送 JSON：
+
+- `POST /api/telemetry/v1/report`：每次成功启动最多一个事件，失败重试复用原事件编号，退出后不补发。
+- `POST /api/telemetry/v1/crash`：仅发送预设错误类别和必要的诊断字段。离线最多保留 20 条，7 天过期，每次启动最多补发 5 条。关闭开关会清除对应待发记录。
+
+不上传学习记录、画作或原始异常文本。详见[隐私政策](public/privacy.html)。网页仅在生产构建的顶层页面上报，开发热更新不发送。`vite preview` 和 Docker 内的 Nginx 通过同源路径转发至 API；其他静态部署方式需配置同样的转发。自动化测试拦截请求，不写入生产统计。
+
+## Docker 本地部署
 
 安装并启动 Docker（含 Compose），在项目目录执行：
 
@@ -53,7 +62,7 @@ docker compose logs -f  # 查看日志
 docker compose down    # 停止服务
 ```
 
-外部 Nginx 通过 `depends_proxy` 网络代理到 `kid-sprout-web:80`。将 [Nginx 配置](deploy/nginx/kid-sprout.conf) 复制到 Nginx 的 `conf.d` 目录后重载，域名为 `kid.feiwenchao.com`，HTTP 自动跳转 HTTPS。
+容器内的 [Nginx 配置](deploy/nginx/web.conf) 提供静态资源并转发上述两个接口。原站点 `kid.feiwenchao.com` 已下线，[原外部代理配置](deploy/nginx/kid-sprout.conf) 仅作参考。
 
 ## 原生客户端
 

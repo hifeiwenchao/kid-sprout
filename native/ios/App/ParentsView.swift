@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import KidSproutCore
+#endif
 
 struct ParentGate: View {
     @Environment(\.dismiss) private var dismiss
@@ -7,6 +10,7 @@ struct ParentGate: View {
     @FocusState private var answerFocused: Bool
     @State private var left = Int.random(in: 12...19)
     @State private var right = Int.random(in: 7...14)
+    var explanation: String? = nil
     let success: () -> Void
     var body: some View {
         NavigationStack {
@@ -14,7 +18,7 @@ struct ParentGate: View {
             VStack(spacing: 24) {
                 Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 64)).foregroundStyle(Sprout.accent)
                 Text("请家长来帮忙").font(.largeTitle.bold())
-                Text(gateExplanation).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Text(explanation ?? gateExplanation).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Text("\(left) + \(right) = ?").font(.system(size: 36, weight: .bold, design: .rounded)).accessibilityIdentifier("gateQuestion")
                 TextField("输入答案", text: $answer)
                     #if os(iOS)
@@ -49,6 +53,54 @@ struct ParentGate: View {
     }
 }
 
+private struct DiagnosticsPanel: View {
+    private enum Permission: String, Identifiable {
+        case startup = "启动统计", diagnostics = "异常日志"
+        var id: String { rawValue }
+    }
+
+    @ObservedObject private var reports = Telemetry.shared
+    @State private var pending: Permission?
+
+    var body: some View {
+        Panel {
+            Label("帮助改进萌呀", systemImage: "hand.raised.fill").font(.title3.bold())
+            Text("两项都默认关闭，由家长分别选择，不影响离线学习。").font(.subheadline)
+            Toggle("启动统计", isOn: permission(.startup)).accessibilityIdentifier("startupReports")
+                .frame(minHeight: 44)
+            Text("每次成功启动时发送一条记录，用于统计安装量和启动次数。")
+                .font(.footnote).foregroundStyle(Sprout.muted)
+            Toggle("异常日志", isOn: permission(.diagnostics)).accessibilityIdentifier("crashReports")
+                .frame(minHeight: 44)
+            Text("出错时发送错误类别和系统崩溃信号，帮助定位故障。离线时可暂存 7 天。")
+                .font(.footnote).foregroundStyle(Sprout.muted)
+            Text("两项都会向开发者发送随机安装和事件编号、应用版本、系统类型及时间，不含学习记录或画作。关闭后清除该项待发记录。明细保留 30 天，安装记录、每日活跃和问题汇总长期保留。")
+                .font(.footnote).foregroundStyle(Sprout.muted)
+            if reports.storageFailure {
+                Text("本机未能保存设置或日志，请检查存储空间并重试。").foregroundStyle(Sprout.orange)
+            }
+        }
+        .sheet(item: $pending) { choice in
+            ParentGate(explanation: "同意开启「\(choice.rawValue)」并向开发者发送上述数据，请家长完成小算术。") {
+                set(choice, enabled: true)
+                pending = nil
+            }
+        }
+    }
+
+    private func permission(_ choice: Permission) -> Binding<Bool> {
+        Binding(get: { choice == .startup ? reports.startupEnabled : reports.diagnosticsEnabled },
+                set: { if $0 { pending = choice } else { set(choice, enabled: false) } })
+    }
+
+    private func set(_ choice: Permission, enabled: Bool) {
+        switch choice {
+        case .startup: reports.setStartup(enabled)
+        case .diagnostics: reports.setDiagnostics(enabled)
+        }
+    }
+}
+
 struct ParentsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
@@ -80,6 +132,7 @@ struct ParentsView: View {
                 Label("收获 \(model.progress.stars) 颗成长星星", systemImage: "star")
                 Text(storageExplanation).font(.footnote).foregroundStyle(.secondary)
             }
+            DiagnosticsPanel()
             Panel {
                 Button { showPrivacy = true } label: { Label("隐私政策", systemImage: "hand.raised.fill").frame(minHeight: 44) }
                     .accessibilityIdentifier("privacyPolicy")
@@ -103,9 +156,9 @@ struct ParentsView: View {
     }
     private var storageExplanation: String {
         #if os(macOS)
-        "学习记录和画作保存在本机应用数据目录，与网页及手机独立。移除 .app 不会自动删除这些记录。应用无需网络，不收集个人信息。"
+        "学习记录和画作保存在本机应用数据目录，与网页及手机独立。移除 .app 不会自动删除这些记录。"
         #else
-        "学习记录和画作保存在本机，与网页版独立。删除应用会移除这些本地记录。应用无需网络，不收集个人信息。"
+        "学习记录和画作保存在本机，与网页版独立。删除应用会移除这些本地记录。"
         #endif
     }
 }
@@ -144,7 +197,9 @@ struct PrivacyPolicyView: View {
     private let sections: [(String, [String])] = [
         ("一、我们收集什么信息", [
             "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
-            "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。"
+            "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
+            "家长可在「给爸爸妈妈的话 → 帮助改进萌呀」分别开启或关闭启动统计、异常日志，默认都关闭。开启后，应用通过 HTTPS 向开发者的 www.feiwenchao.com 发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
+            "关闭相应开关会停止发送并删除该类待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
         ]),
         ("二、语音与系统功能", [
             "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。邮件、系统分享和保存图片仅在家长主动操作并确认后交由操作系统处理。"
@@ -162,7 +217,7 @@ struct PrivacyPolicyView: View {
     var body: some View {
         NavigationStack {
             Page {
-                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 11 月 19 日")
+                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 19 日")
                 Text("萌呀启蒙（以下简称“本应用”）是一款由个人开发者制作的儿童启蒙学习应用，提供数字、拼音、英文字母、小游戏和画板练习。我们重视孩子和家长的隐私，并按本政策说明数据处理方式。").lineSpacing(6)
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     Panel {

@@ -34,12 +34,17 @@ class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();setContent{SproutTheme{val vm:AppState=viewModel();model=vm;SproutApp(vm)}}}
     override fun onStop(){super.onStop();model?.stopSpeech()}
 }
+private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
+
 @Composable fun SproutApp(vm:AppState){
-    var gateAction by remember{mutableStateOf<(() -> Unit)?>(null)}
+    LaunchedEffect(vm) { vm.reports.start() }
+    var request by remember { mutableStateOf<ParentRequest?>(null) }
     var author by remember{mutableStateOf(false)}
     var showAchievements by remember{mutableStateOf(false)}
     var fullDrawing by remember{mutableStateOf(false)}
-    val gate:((()->Unit))->Unit={gateAction=it}
+    fun gate(action: () -> Unit) {
+        request = ParentRequest("离开学习空间前，请家长完成这道小算术。", action)
+    }
     val destinations=Page.entries.filter{it!=Page.PARENTS}
     BackHandler(vm.session!=null && vm.page==Page.GAMES){vm.leaveGame()}
     BackHandler(fullDrawing){fullDrawing=false}
@@ -83,7 +88,9 @@ class MainActivity:ComponentActivity(){
                                 Page.ALPHABET->AlphabetPage(vm)
                                 Page.GAMES->if(vm.session!=null)GamePlayer(vm) else GameLibrary(vm)
                                 Page.DRAWING->DrawingWorkspace(vm,fullDrawing,{fullDrawing=!fullDrawing}){gate{vm.shareDrawing()}}
-                                Page.PARENTS->ParentsPage(vm,{author=true})
+                                Page.PARENTS -> ParentsPage(vm, { author = true }) { label, confirm ->
+                                    request = ParentRequest("确认开启「$label」并向开发者发送上述数据，请家长完成这道小算术。", confirm)
+                                }
                             }
                         }
                     }
@@ -102,7 +109,9 @@ class MainActivity:ComponentActivity(){
             }
         }
     }
-    if(gateAction!=null)ParentGate({gateAction=null}){val action=gateAction;gateAction=null;action?.invoke()}
+    request?.let { pending ->
+        ParentGate(pending.prompt, { request = null }) { request = null; pending.confirm() }
+    }
     if(showAchievements)AchievementsDialog(vm){showAchievements=false}
     if(author)AlertDialog(onDismissRequest={author=false},title={Text("关于作者")},text={Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
         Text("萌呀启蒙，最初是我为自家娃制作的小小学习空间。希望用温柔的画面和轻松的小游戏，让孩子在家长陪伴下保留好奇、快乐探索。")
@@ -111,11 +120,11 @@ class MainActivity:ComponentActivity(){
     }},confirmButton={TextButton(onClick={author=false}){Text("回到学习")}})
     vm.message?.let{message ->AlertDialog(onDismissRequest={vm.message=null},title={Text("温馨提示")},text={Text(message)},confirmButton={TextButton(onClick={vm.message=null}){Text("知道了")}})}
 }
-@Composable private fun ParentGate(onDismiss:()->Unit,onVerified:()->Unit){
+@Composable private fun ParentGate(prompt:String,onDismiss:()->Unit,onVerified:()->Unit){
     val left=remember{Random.nextInt(12,25)};val right=remember{Random.nextInt(7,16)}
     var answer by remember{mutableStateOf("")};var error by remember{mutableStateOf(false)}
     AlertDialog(onDismissRequest=onDismiss,title={Text("请家长来帮忙")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("离开学习空间前，请家长完成这道小算术。")
+        Text(prompt)
         Text("$left + $right = ?",style=MaterialTheme.typography.headlineMedium)
         OutlinedTextField(answer,{answer=it.filter(Char::isDigit).take(3);error=false},label={Text("输入答案")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=error)
         if(error)Text("请家长再算一算。",color=MaterialTheme.colorScheme.error)

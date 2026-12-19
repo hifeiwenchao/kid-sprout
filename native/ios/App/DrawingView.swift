@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import PencilKit
+import KidSproutCore
 
 private struct PencilDraft: Codable, Sendable {
     var version: Int
@@ -34,7 +35,9 @@ final class PersistentPKCanvasView: PKCanvasView {
     private var hasEdits = false
     private var toolWidths: [DrawingTool: Double] = [.pen: 8, .marker: 24, .eraser: 32]
     private var cachedGuide: (String, UIImage)?
-    init(storageURL: URL? = nil, illustrationDirectory: URL? = nil) {
+    private let report: (SproutIssue) -> Void
+    init(storageURL: URL? = nil, illustrationDirectory: URL? = nil, report: @escaping (SproutIssue) -> Void = { _ in }) {
+        self.report = report
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         draftURL = storageURL ?? folder.appendingPathComponent("sprout-drawing-v1.pkdrawing")
         writer = DrawingDraftWriter(url: draftURL)
@@ -57,6 +60,7 @@ final class PersistentPKCanvasView: PKCanvasView {
                 } else { canvas.drawing = try PKDrawing(data: data) }
             } catch {
                 unreadableDraft = true
+                report(.draftRead)
                 saveError = "草稿暂时无法读取，已打开空白画纸。原文件会保留，新作会在绘画后保存。"
             }
         }
@@ -99,6 +103,7 @@ final class PersistentPKCanvasView: PKCanvasView {
     }
     private func reportSave(_ saved: Bool) {
         if saved { unreadableDraft = false }
+        else { report(.draftWrite) }
         saveError = saved ? nil : "草稿未能保存，画作仍在当前页面。请检查本机存储空间后重试。"
     }
     func undo() { canvas.undoManager?.undo(); drawingChanged() }
@@ -149,7 +154,7 @@ final class PersistentPKCanvasView: PKCanvasView {
             guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic); return url
-        } catch { saveError = "图片暂时无法导出，请再试一次。"; return nil }
+        } catch { report(.imageExport); saveError = "图片暂时无法导出，请再试一次。"; return nil }
     }
 }
 

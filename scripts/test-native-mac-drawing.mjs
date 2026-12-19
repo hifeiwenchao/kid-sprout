@@ -23,6 +23,7 @@ try {
     'App/DrawingWorkspace.swift',
     'MacApp/DrawingModel.swift',
     'Sources/KidSproutCore/CurriculumContent.swift',
+    'Sources/KidSproutCore/Telemetry.swift',
   ]) {
     fs.copyFileSync(path.join(root, 'native/ios', source), path.join(sources, path.basename(source)));
   }

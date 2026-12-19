@@ -1,4 +1,6 @@
 import './style.css';
+import { createTelemetry } from './telemetry.js';
+import { mountTelemetrySettings } from './telemetry-settings.js';
 import './games/game-cards.css';
 import { createNumberAdventures } from './games/number-adventures.js';
 import { createMemoryGarden } from './games/memory-garden.js';
@@ -59,6 +61,7 @@ function emptyBasket(hasApple = false) {
   return `<span class="zero-basket-picture" role="img" aria-label="${hasApple ? '篮子里有 1 个苹果' : '空篮子，一个苹果也没有'}">${EMPTY_BASKET_SVG}${hasApple ? `<svg class="zero-basket-apple" viewBox="0 0 34 36" aria-hidden="true">${NUMBER_COUNTING_ITEMS[0].motif}</svg>` : ''}</span>`;
 }
 
+const reports = createTelemetry(window, { enabled: import.meta.env.PROD && window.self === window.top });
 const readSaved = () => { try { const value = JSON.parse(localStorage.getItem('number-garden') || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; } };
 const saved = readSaved();
 const state = {
@@ -411,7 +414,9 @@ function showAuthor() {
 
 function showParents() {
   openModal(`<span class="modal-symbol parent-symbol">${icon('heart',30)}</span><span class="modal-kicker">写给温柔的大朋友</span><h2 id="dialog-title">陪伴，是最好的启蒙</h2><p class="modal-subtitle">从数字到语言，跟着孩子自己的节奏探索</p><div class="parent-tips"><p><b>01 · 每天一点点</b>一次玩 5–10 分钟就好。低龄孩子先认数字、看看字母；拼音可以在准备好时一起慢慢学。</p><p><b>02 · 把发现带进生活</b>数桌上的苹果、找书里的字母、听一个汉字的声调。屏幕外也有很多小课堂。</p><p><b>03 · 陪孩子一起听读</b>拼音按 2024 新版人教一年级上册顺序组织，是自主制作的辅助练习。例字合成语音用于读音参考；声母要读得轻短，建议结合老师示范。英文字母学习的是字母名和常见单词。</p><p><b>04 · 鼓励每一次尝试</b>答错可以再试，没有倒计时和排名。认识的数字、完成的拼音课、字母和成就自动保存在当前浏览器中。</p></div><button class="button primary" id="parents-close">和宝贝一起出发${icon('heart',18)}</button>`, 'parent-modal');
-  document.querySelector('#parents-close').onclick = closeModal;
+  const close = document.querySelector('#parents-close');
+  cleanupActivity = mountTelemetrySettings(close, reports);
+  close.onclick = closeModal;
 }
 
 const extraGameEnvironment = {
@@ -517,6 +522,7 @@ async function showView(view, focus = true) {
     try {
       await pageMounts.get(view);
     } catch {
+      reports.record('PageLoad');
       if (request === navigation) {
         page.innerHTML = '<p role="status">页面暂时无法加载。<button type="button" data-retry-page>重新加载</button></p>';
         if (focus) page.querySelector('[data-retry-page]').focus();
@@ -529,6 +535,7 @@ async function showView(view, focus = true) {
 
   if (request !== navigation) return false;
   if (view === 'drawing') drawingBoard.activate();
+  reports.start();
   if (focus) requestAnimationFrame(() => {
     if (request === navigation && !dialog.open) page.querySelector('h1')?.focus({ preventScroll: true });
   });
@@ -601,6 +608,7 @@ async function startCatalogGame(key) {
     const { controller } = await loadCourse(subject);
     if (request === modalRequest) controller.startGame(type);
   } catch {
+    reports.record('GameLoad');
     if (request === modalRequest) toast('游戏暂时无法加载，请再试一次');
   }
 }

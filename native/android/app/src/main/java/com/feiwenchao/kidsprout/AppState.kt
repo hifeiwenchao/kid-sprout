@@ -33,6 +33,7 @@ enum class Page(val label:String,val symbol:String) {
     ALPHABET("字母森林","Aa"), DRAWING("小小画板","✎"), GAMES("游戏大厅","✧"), PARENTS("家长说明","♡")
 }
 class AppState(application:Application):AndroidViewModel(application) {
+    internal val reports = (application as SproutApplication).reports
     private val prefs=application.getSharedPreferences("sprout-native-v1",0)
     private val draftPath = File(application.filesDir, "drawing-v1.json")
     private val draftFile = AtomicFile(draftPath)
@@ -77,7 +78,10 @@ class AppState(application:Application):AndroidViewModel(application) {
     init {
         selectedPinyin=curriculum.pinyin.lessons.find{it.id==progress.lastPinyin}?.symbols?.first()?:"a"
         progress=progress.copy(visitDates=progress.visitDates+LocalDate.now().toString());saveProgress()
-        if (needsDraftBackup) drawingStatus = "草稿暂时无法读取，已打开空白画纸。保存新画前会备份原稿。"
+        if (needsDraftBackup) {
+            drawingStatus = "草稿暂时无法读取，已打开空白画纸。保存新画前会备份原稿。"
+            reports.client.record(Issue.DraftRead)
+        }
         if(!drawing.canAdd)drawingStatus="画纸笔数已满，请先保存或清空后继续"
         speaker=TextToSpeech(application) { status ->
             speechReady=status==TextToSpeech.SUCCESS
@@ -133,7 +137,7 @@ class AppState(application:Application):AndroidViewModel(application) {
                     .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size*2).build()
                 audioTrack=track;track.write(samples,0,samples.size)
                 if(generation==audioGeneration){track.play();main.postDelayed({if(generation==audioGeneration){drumCompletion=null;onFinished(true)}},samples.size*1000L/rate)}
-            }.onFailure{main.post{if(generation==audioGeneration){message="声音暂时不可用，可以打开圆点提示继续数。";drumCompletion=null;onFinished(false)}}}
+            }.onFailure{main.post{if(generation==audioGeneration){reports.client.record(Issue.DrumPlayback);message="声音暂时不可用，可以打开圆点提示继续数。";drumCompletion=null;onFinished(false)}}}
         }
     }
     fun startGame(game:NativeGame){
@@ -188,6 +192,7 @@ class AppState(application:Application):AndroidViewModel(application) {
             }
             main.post {
                 if (revision == drawingRevision) {
+                    if (saved.isFailure) reports.client.record(Issue.DraftWrite)
                     drawingStatus = if (saved.isSuccess) "画作已自动保存" else "保存失败，请稍后重试或保存 PNG"
                 }
             }
@@ -221,7 +226,7 @@ class AppState(application:Application):AndroidViewModel(application) {
                 result.onSuccess{uri ->
                     val send=Intent(Intent.ACTION_SEND).apply{type="image/png";putExtra(Intent.EXTRA_STREAM,uri);clipData=ClipData.newRawUri("萌呀画作",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
                     runCatching{getApplication<Application>().startActivity(Intent.createChooser(send,"保存或分享萌呀画作").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.onFailure{message="当前没有可用的分享应用"}
-                }.onFailure{message="图片生成失败，请稍后重试"}
+                }.onFailure{reports.client.record(Issue.ImageExport);message="图片生成失败，请稍后重试"}
             }
         }
     }

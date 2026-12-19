@@ -39,7 +39,7 @@ xcodebuild -project native/ios/KidSprout.xcodeproj -scheme KidSproutMac \
 - 每笔和历史操作原子保存。旧v1六色及橡皮按原外观迁移到v2，坏稿不因打开页面而覆盖，首次编辑前备份原文件。
 - 保存PNG先经过家长验证，再打开系统保存面板；等待验证sheet在主窗口结束后呈现，避免挂到临时验证窗口。导出2000×1400白底、含底稿，无网格/辅助线。取消不写外部文件。
 - 主应用 Bundle ID 已由 `com.feiwenchao.mengya` 改为 `com.feiwenchao.kid-sprout`，记录保存在此标识对应的沙盒及本机偏好；草稿位于私有 Application Support 子目录的 `drawing-v1.json`（文件内容版本2）。旧 `com.feiwenchao.mengya` 和 `com.feiwenchao.kidsprout.mac` 包的数据不会因更名自动迁移，本轮未实现跨 Bundle ID 迁移。移除 `.app` 不会自动移除数据，与网页/其他客户端不联网同步。
-- 邮箱经家长确认后打开系统邮件，不自动发送；沙盒仅启用用户所选文件读写，不申请网络/相机/麦克风权限。
+- 邮箱经家长确认后打开系统邮件，不自动发送；沙盒允许读写用户所选文件，并为家长可选的启动统计和异常日志启用网络客户端权限。两项默认关闭，不申请相机或麦克风权限。
 
 ## Mac App Store 迁移
 
@@ -49,6 +49,6 @@ xcodebuild -project native/ios/KidSprout.xcodeproj -scheme KidSproutMac \
 
 旧 [统一记录 `6836726939`“萌呀启蒙旧标识存档”](https://appstoreconnect.apple.com/apps/6836726939/distribution) 曾以 `com.feiwenchao.mengya` / `1.0.0 (1)` 完成两端提交并等待审核。迁移时已执行撤回；旧两端均显示“被开发者拒绝”，Mac 提交 `529d3f28-7a86-4807-9f30-3e85a58cbf53` 和 iOS 原提交均已撤回。旧记录的元数据、审核联系资料、免费定价、全部 175 个国家/地区（含 CHN）和手动发布设置不能代表新记录已配置。
 
-Release 已关闭 testability，并打包声明自身 UserDefaults `CA92.1` 用途的隐私清单。公开的隐私/支持页仍可使用；新记录的 App Privacy 已发布“不收集数据”，旧 App ICP 栏为空且自动校验未阻断原提交，不表示备案豁免或中国大陆上线已获批准。当前迁移、旧上传日志与归档参考命令见 [Apple 发布记录](../app-store/README.md)；旧 build `1` 上传缺少 app dSYM 的警告见 [验证记录](../VALIDATION.md)，不据此推定新构建上传结果。Mac App Store 分发与 Developer ID 网站分发是不同流程，本轮没有完成 Developer ID 公证。
+Release 已关闭 testability，并打包声明自身 UserDefaults `CA92.1` 用途的隐私清单。原站点已下线，历史版本的“不收集数据”答复不适用于新增可选上报的版本。发布前请更新商店隐私披露和公开链接，详见[数据与分发](../README.md#数据与分发)。当前迁移、旧上传日志与归档参考命令见 [Apple 发布记录](../app-store/README.md)；旧 build `1` 上传缺少 app dSYM 的警告见 [验证记录](../VALIDATION.md)，不据此推定新构建上传结果。Mac App Store 分发与 Developer ID 网站分发是不同流程，本轮没有完成 Developer ID 公证。
 
 `screenshots/` 保留历史首版截图；[专用 Mac 目录](../app-store/screenshots/macos/) 的 `01-explore.png`（1440×900、RGB、无 alpha）来自旧标识 `com.feiwenchao.mengya` / `1.0.0 (1)` 实际归档 app 的后台窗口捕获，曾在旧后台保存 `1/10` 并用于原提交。图像仅去掉 31px 系统标题栏后等比例居中适配，没有改变应用内容。本轮界面未变，可复用，但不是 build `2` 新截图；来源见 [截图记录](../app-store/screenshots/README.md)。该图不代表完整交互或实机验收。

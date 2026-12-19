@@ -70,6 +70,6 @@ node native/ios/scripts/GenerateMacIcons.cjs
 
 旧 [统一记录 `6836726939`“萌呀启蒙旧标识存档”](https://appstoreconnect.apple.com/apps/6836726939/distribution) 曾用 `com.feiwenchao.mengya` 的 `1.0.0 (1)` 完成两端提交并等待审核；迁移时已执行撤回，旧两端均显示“被开发者拒绝”，原 iOS 提交 `7c3e17f1-1197-4576-a6c7-febe2e305494` 和 Mac 提交均已撤回。旧记录的元数据、私人审核联系资料、免费定价、全部 175 个国家/地区（含 CHN）和手动发布设置不会自动迁移；新记录的对应设置已重新保存并完成审核提交。
 
-商店资料与迁移记录见 [Apple 发布记录](../app-store/README.md)，中文名称、副标题、描述、关键词与审核备注见 [简体中文元数据](../app-store/metadata.zh-Hans.md)。[隐私政策](https://kid.feiwenchao.com/privacy.html) 与 [支持页面](https://kid.feiwenchao.com/support.html) 已公开发布并确认 HTTP `200`；新记录的 App Privacy 已按用户确认发布“不收集数据”。旧 App ICP 栏为空且自动校验未阻断原提交，不表示备案豁免或中国大陆上线已获批准。
+商店资料与迁移记录见 [Apple 发布记录](../app-store/README.md)，中文名称、副标题、描述、关键词与审核备注见 [简体中文元数据](../app-store/metadata.zh-Hans.md)。原站点已下线，历史版本的“不收集数据”答复不适用于新增可选上报的版本。发布前请更新商店隐私披露和公开链接，详见[数据与分发](../README.md#数据与分发)。
 
 [专用 iPhone 目录](../app-store/screenshots/iphone/) 有 2 张原始 JPG，[专用 iPad 目录](../app-store/screenshots/ipad/) 有 1 张。它们实际来自旧标识 `com.feiwenchao.mengya` / `1.0.0 (1)`；中屏 iPhone `1206×2622` 与 iPad `2064×2752` 曾在旧后台各保存 1 张（`1/10`），大屏 iPhone 图保留本地。界面本轮未改，可复用，但不冒称 build `2` 新采集图。来源与范围见 [截图记录](../app-store/screenshots/README.md)，测试证据与未验证项见 [验证记录](../VALIDATION.md)。
