@@ -89,14 +89,9 @@ struct DrawingView: View {
     @EnvironmentObject private var board: DrawingModel
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showGate = false
-    @State private var pendingExport = false
-    @State private var exportInProgress = false
     @State private var confirmClear = false
     @State private var exportMessage: String?
     @State private var canvasWindow: NSWindow?
-    @State private var exportHostWindow: NSWindow?
-    @State private var sheetEndObserver: NSObjectProtocol?
     @State private var activeSavePanel: NSSavePanel?
     @State private var expanded = false
 
@@ -137,21 +132,12 @@ struct DrawingView: View {
         .onExitCommand { if expanded { toggleFullScreen() } }
         .onDisappear {
             board.endStroke(); board.save()
-            pendingExport = false
             activeSavePanel?.cancel(nil)
-            finishExportPresentation()
         }
         .onChange(of: scenePhase) { _, state in if state != .active { board.endStroke(); board.save() } }
         .confirmationDialog("清空画纸？清空后可以点撤销找回。", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空画纸", role: .destructive) { board.clear() }
             Button("取消", role: .cancel) {}
-        }
-        .sheet(isPresented: $showGate, onDismiss: {
-            guard pendingExport else { finishExportPresentation(); return }
-            pendingExport = false
-            presentAfterGateEnds()
-        }) {
-            ParentGate { pendingExport = true; showGate = false }
         }
     }
 
@@ -178,12 +164,9 @@ struct DrawingView: View {
                 return
             }
             while let parent = window.sheetParent { window = parent }
-            exportHostWindow = window
-            pendingExport = false
-            exportInProgress = true
-            showGate = true
+            chooseExportLocation(in: window)
         } label: { Label("保存 PNG", systemImage: "square.and.arrow.down").frame(minHeight: 36) }
-            .buttonStyle(.borderedProminent).disabled(exportInProgress).accessibilityIdentifier("shareDrawing")
+            .buttonStyle(.borderedProminent).disabled(activeSavePanel != nil).accessibilityIdentifier("shareDrawing")
     }
 
     private func feedback(_ message: String, error: Bool) -> some View {
@@ -195,29 +178,9 @@ struct DrawingView: View {
         expanded.toggle()
     }
 
-    private func presentAfterGateEnds() {
-        guard let window = exportHostWindow, window.isVisible else {
-            exportMessage = "暂时无法打开保存窗口，请重新进入画板后重试。"
-            finishExportPresentation()
-            return
-        }
-        // SwiftUI calls onDismiss while its AppKit sheet can still be attached.
-        // Wait for the owning window's sheet transition rather than targeting the
-        // transient key window or delaying for an arbitrary animation duration.
-        if window.attachedSheet != nil {
-            sheetEndObserver = NotificationCenter.default.addObserver(forName: NSWindow.didEndSheetNotification, object: window, queue: .main) { _ in
-                if let observer = sheetEndObserver { NotificationCenter.default.removeObserver(observer) }
-                sheetEndObserver = nil
-                DispatchQueue.main.async { chooseExportLocation(in: window) }
-            }
-        } else {
-            DispatchQueue.main.async { chooseExportLocation(in: window) }
-        }
-    }
-
     private func chooseExportLocation(in window: NSWindow) {
-        guard exportInProgress, window.isVisible else {
-            finishExportPresentation()
+        guard window.isVisible else {
+            exportMessage = "暂时无法打开保存窗口，请重新进入画板后重试。"
             return
         }
         let panel = NSSavePanel()
@@ -227,19 +190,10 @@ struct DrawingView: View {
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         activeSavePanel = panel
-        let complete: (NSApplication.ModalResponse) -> Void = { response in
-            finishExportPresentation()
+        panel.beginSheetModal(for: window) { response in
+            activeSavePanel = nil
             guard response == .OK, let url = panel.url else { exportMessage = "已取消保存，画作仍保留在画纸上。"; return }
             exportMessage = board.exportPNG(to: url) ? "作品已保存为 PNG 图片。" : board.exportError
         }
-        panel.beginSheetModal(for: window, completionHandler: complete)
-    }
-
-    private func finishExportPresentation() {
-        if let observer = sheetEndObserver { NotificationCenter.default.removeObserver(observer) }
-        sheetEndObserver = nil
-        activeSavePanel = nil
-        exportHostWindow = nil
-        exportInProgress = false
     }
 }

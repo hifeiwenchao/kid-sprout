@@ -179,7 +179,7 @@ final class AppUITests: XCTestCase {
         tap(app.buttons["关闭"], app: app)
     }
 
-    @MainActor func testDrawingHistoryRestoreShareAndAuthorGate() {
+    @MainActor func testDrawingHistoryRestoreAndShare() {
         let app = XCUIApplication()
         launch(app)
         navigate("drawing", app: app)
@@ -220,38 +220,20 @@ final class AppUITests: XCTestCase {
         tap(app.buttons["undoDrawing"], app: app)
         XCTAssertTrue(app.buttons["clearDrawing"].isEnabled)
         capture("drawing-restored", app: app)
-        tap(app.buttons["shareDrawing"], app: app)
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        tap(app.buttons["取消"], app: app)
-        XCTAssertFalse(app.textFields["gateAnswer"].exists)
-        tap(app.buttons["shareDrawing"], app: app)
-        XCTAssertTrue(app.staticTexts["gateQuestion"].waitForExistence(timeout: 5))
-        let values = app.staticTexts["gateQuestion"].label.components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init)
-        XCTAssertEqual(values.count, 2)
-        app.textFields["gateAnswer"].tap()
-        app.textFields["gateAnswer"].typeText("0")
-        tap(app.buttons["gateConfirm"], app: app)
-        XCTAssertTrue(app.textFields["gateAnswer"].exists)
-        app.textFields["gateAnswer"].tap()
-        app.textFields["gateAnswer"].typeText(String(values.reduce(0, +)))
-        tap(app.buttons["gateConfirm"], app: app)
-        XCTAssertTrue(app.buttons["关闭"].waitForExistence(timeout: 8) || app.buttons["Close"].exists || app.otherElements["ActivityListView"].exists)
-        capture("system-share", app: app)
-        if app.buttons["关闭"].exists { app.buttons["关闭"].tap() }
-        else if app.buttons["Close"].exists { app.buttons["Close"].tap() }
-        else { app.swipeDown() }
-        XCTAssertTrue(app.buttons["nav-home"].waitForExistence(timeout: 5))
-        openInformation("关于作者", app: app)
-        tap(app.buttons["authorEmail"], app: app)
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        tap(app.buttons["取消"], app: app)
-        XCTAssertFalse(app.textFields["gateAnswer"].exists)
-        tap(app.buttons["完成"], app: app)
-        openInformation("给爸爸妈妈的话", app: app)
-        tap(app.buttons["authorEmail"], app: app)
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        tap(app.buttons["取消"], app: app)
-        tap(app.buttons["完成"], app: app)
+        openAndDismissShareSheet(app)
+        XCTAssertTrue(app.buttons["clearDrawing"].isEnabled)
+    }
+
+    @MainActor func testInformationAndContactOptions() {
+        let app = XCUIApplication()
+        launch(app)
+        for title in ["关于作者", "给爸爸妈妈的话"] {
+            openInformation(title, app: app)
+            reveal(app.buttons["authorEmail"], app: app)
+            XCTAssertTrue(app.buttons["authorEmail"].isHittable)
+            XCTAssertTrue(app.buttons["privacyPolicy"].exists)
+            tap(app.buttons["完成"], app: app)
+        }
     }
 
     @MainActor func testDrawingControlsWithAccessibilityTextSize() {
@@ -260,30 +242,30 @@ final class AppUITests: XCTestCase {
         launch(app)
         navigate("drawing", app: app)
         tap(app.buttons["drawingToolpen"], app: app)
-        tap(app.buttons["shareDrawing"], app: app)
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        tap(app.buttons["取消"], app: app)
-        XCTAssertFalse(app.textFields["gateAnswer"].exists)
+        openAndDismissShareSheet(app)
     }
 
-    @MainActor func testParentGateCompactLandscapeWithKeyboard() {
+    @MainActor func testFullscreenDrawingShareInLandscape() {
         let app = XCUIApplication()
         launch(app)
         navigate("drawing", app: app)
-        tap(app.buttons["shareDrawing"], app: app)
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
+        tap(app.buttons["drawingFullscreen"], app: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let scroll = app.scrollViews["parentGateScroll"]
-        scroll.swipeUp()
-        app.textFields["gateAnswer"].tap()
-        app.textFields["gateAnswer"].typeText("0")
-        scroll.swipeUp()
-        XCTAssertTrue(app.buttons["gateConfirm"].isHittable)
-        app.buttons["gateConfirm"].tap()
-        XCTAssertTrue(app.textFields["gateAnswer"].exists)
-        capture("parent-gate-landscape", app: app)
-        tap(app.buttons["取消"], app: app)
+        openAndDismissShareSheet(app)
+        tap(app.buttons["drawingFullscreen"], app: app)
+        XCTAssertTrue(app.buttons["nav-home"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor private func openAndDismissShareSheet(_ app: XCUIApplication) {
+        tap(app.buttons["shareDrawing"], app: app)
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["关闭", "Close"])).firstMatch
+        let activities = app.otherElements["ActivityListView"]
+        XCTAssertTrue(close.waitForExistence(timeout: 8) || activities.exists, app.debugDescription)
+        capture("system-share", app: app)
+        if close.exists { close.tap() } else { activities.swipeDown() }
+        XCTAssertTrue(app.buttons["shareDrawing"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["shareDrawing"].isEnabled)
     }
 
     @MainActor private func navigate(_ area: String, app: XCUIApplication) {

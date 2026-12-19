@@ -67,23 +67,22 @@ import androidx.compose.ui.unit.sp
     }
 }
 @Composable private fun ContinueRow(title:String,lesson:String,onClick:()->Unit){OutlinedButton(onClick,modifier=Modifier.fillMaxWidth().heightIn(min=64.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(13.dp)){Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(title,fontWeight=FontWeight.Bold);Text(lesson,style=MaterialTheme.typography.bodyMedium)};Text("→")}}
-@Composable fun ParentsPage(vm:AppState,author:()->Unit,gate:(String, () -> Unit) -> Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(24.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
+@Composable fun ParentsPage(vm: AppState, author: () -> Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(24.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
     item{PageTitle("家长区 · 陪伴是最好的启蒙","陪孩子，一点点长大","不急着学会，先享受发现的快乐。")}
     item{Panel{SectionTitle("学习小记录");Text("数字 ${vm.progress.learned.size}/11 · 拼音 ${vm.progress.learnedPinyin.size}/14 课 · 字母 ${vm.progress.learnedLetters.size}/26");Text("游戏通关 ${vm.progress.stars} 次 · 来探索过 ${vm.progress.visitDates.size} 天");Text("课程完成与游戏奖励分别保存。学习记录和画作仅保存在当前安装，卸载后会移除；没有账号、广告或内购。",lineHeight=25.sp)}}
-    item { DiagnosticsPanel(vm.reports, gate) }
+    item { DiagnosticsPanel(vm.reports) }
     item{Panel{Row(verticalAlignment=Alignment.CenterVertically){Text("中英文点读",Modifier.weight(1f),fontWeight=FontWeight.Bold);Switch(vm.progress.speech,{vm.setSpeech(it)})};Text(vm.speechStatus);Text("拼音使用合成语音播放例字读音参考，不等同于标准拼音音素录音。声母轻短音请配合老师或家长示范。字母名和单词使用英语声音。",lineHeight=25.sp)}}
     item{Panel{SectionTitle("轻松学，慢慢长大");Text("低龄孩子可以先认识数字与字母，拼音按入学准备情况循序渐进。答错可以再试，不扣分；描画不自动判断字形，也不额外累计奖励。",lineHeight=25.sp);Text("记忆小剧场播放后自动停下，支持重播；系统关闭动画时展示静态图。请在纸上继续练写，注意休息。",lineHeight=25.sp)}}
     item{PrimaryButton("关于作者",author)}
 }}
 
-@Composable private fun DiagnosticsPanel(reports: AndroidReports, gate: (String, () -> Unit) -> Unit) {
+@Composable private fun DiagnosticsPanel(reports: AndroidReports) {
     val client = reports.client
     Panel {
         SectionTitle("帮助改进萌呀")
         Text("本机会记住您的选择。可随时关闭，不影响学习。", lineHeight = 24.sp)
         ReportOptions(client.startupEnabled, client.diagnosticsEnabled,
-            onStartup = { if (it) gate("启动统计") { client.setStartup(true) } else client.setStartup(false) },
-            onDiagnostics = { if (it) gate("异常日志") { reports.setDiagnostics(true) } else reports.setDiagnostics(false) })
+            onStartup = client::setStartup, onDiagnostics = reports::setDiagnostics)
         if (client.storageFailure) Text("本机未能保存设置或日志，请检查存储空间。", color = MaterialTheme.colorScheme.error)
     }
 }

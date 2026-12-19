@@ -37,22 +37,8 @@ async function snap(name){fs.writeFileSync(path.join(out,name+'.png'),execFileSy
 function draft(){return JSON.parse(run('exec-out','run-as',app,'cat','files/drawing-v1.json'));}
 function progress(){const xml=run('exec-out','run-as',app,'cat','shared_prefs/sprout-native-v1.xml');return JSON.parse(unescape(xml.match(/<string name="progress">([^<]*)<\/string>/)[1]));}
 async function relaunch(){shell('am','force-stop',app);shell('am','start','-n',app+'/.MainActivity');await delay(600);await dump();}
-async function solveGate(testWrongAnswer=false){
-  await dump();assert(has('请家长来帮忙'));
-  const prompt=nodes.find(n=>/\d+ \+ \d+ = \?/.test(n.text))?.text;
-  const [a,b]=prompt.match(/\d+/g).map(Number);
-  const field=nodes.find(n=>n.class==='android.widget.EditText');assert(field);
-  const bounds=[...field.bounds.matchAll(/\d+/g)].map(m=>Number(m[0]));
-  shell('input','tap',String((bounds[0]+bounds[2])/2),String((bounds[1]+bounds[3])/2));
-  if(testWrongAnswer){
-    shell('input','text','0');await dump();await click('验证并继续');
-    assert(has('答案还不对，请家长再算一算。'));
-    shell('input','keyevent','67');
-  }
-  shell('input','text',String(a+b));await dump();await click('验证并继续');
-}
 shell('wm','size','reset');shell('wm','density','reset');shell('cmd','uimode','night','no');
-shell('pm','clear',app);await relaunch();assert(has('一起发现，小小世界'));await snap('phone-home');
+shell('pm','clear',app);await relaunch();await click('全部拒绝');assert(has('探索首页'));await snap('phone-home');
 await click('数字');await click('数字4，');
 await click('第4个苹果');await click('第1个苹果');await click('第4个苹果');
 assert(has('已经数到 2 / 4'));await snap('phone-number');
@@ -99,12 +85,16 @@ await click('重做');assert.equal(draft().strokes.length,2);
 await click('清空画布');await click('清空');assert.equal(draft().strokes.length,0);
 await click('撤销');assert.equal(draft().strokes.length,2);await snap('phone-drawing');
 await relaunch();await click('画板');assert.equal(draft().strokes.length,2);
-await click('分享画作');assert(has('请家长来帮忙'));await snap('phone-parent-gate');await solveGate(true);
-await delay(800);const png=execFileSync(adb,['exec-out','run-as',app,'cat','cache/artwork/萌呀小画家.png']);
+await click('保存我的画');
+await dump();assert(nodes.some(n=>n.package==='com.android.intentresolver'||n.text==='保存或分享萌呀画作'));
+const [file]=run('exec-out','run-as',app,'find','cache/artwork','-name','*.png').split('\n');
+const png=execFileSync(adb,['exec-out','run-as',app,'cat',file]);
 assert.equal(png.subarray(1,4).toString(),'PNG');fs.writeFileSync(path.join(out,'shared-artwork.png'),png);
-await dump();assert(nodes.some(n=>n.package==='com.android.intentresolver'||n.text==='分享萌呀画作'));await snap('phone-share-sheet');
+await snap('phone-share-sheet');
 shell('input','keyevent','4');await dump();
-await click('家长');await click('家长验证 · 了解作者');await solveGate();assert(has('关于作者'));await snap('phone-parents');
+await click('家长说明');
+for(let i=0;i<4&&!node('关于作者');i++){shell('input','swipe','500','1500','500','400','250');await dump();}
+await click('关于作者');assert(has('service@feiwenchao.com'));await snap('phone-parents');await click('回到学习');
 // Tablet dimensions trigger the adaptive navigation rail while preserving this same drawing.
 shell('wm','size','1600x2560');shell('wm','density','240');await delay(500);await dump();
 await click('探索');await snap('tablet-home');
@@ -122,4 +112,4 @@ await click('家长');await snap('short-landscape-parents');
 shell('wm','size','reset');shell('wm','density','reset');
 await relaunch();assert.equal(progress().stars,3);assert.deepEqual(progress().learned,[4]);
 execFileSync(process.execPath,['scripts/compact-drawing-smoke.mjs'],{stdio:'inherit'});
-console.log('PASS: phone + tablet + short landscape; distinct fruit, zero basket, three 5-round games/retry, progress relaunch, drawing history/eraser/relaunch, gated PNG share/author, dark theme.');
+console.log('PASS: phone + tablet + short landscape; distinct fruit, zero basket, three 5-round games/retry, progress relaunch, drawing history/eraser/relaunch, direct PNG share/author, dark theme.');

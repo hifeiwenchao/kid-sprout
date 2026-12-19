@@ -89,7 +89,7 @@ final class MacAppUITests: XCTestCase {
         capture("mac-game-filters")
     }
 
-    func testFiveRoundsRetryAndParentCancellation() throws {
+    func testFiveRoundsRetryAndReplay() throws {
         openGame("numbers-find", search: "数字捉迷藏")
         let names = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
         for round in 1...5 {
@@ -114,24 +114,17 @@ final class MacAppUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["第 1 / 5 关"].exists)
         XCTAssertFalse(app.buttons["nextRound"].exists)
         click(app.buttons["关闭"])
-        click(app.buttons["给爸爸妈妈的话"])
-        click(app.buttons["authorEmail"])
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        app.textFields["gateAnswer"].click()
-        app.textFields["gateAnswer"].typeText("0")
-        click(app.buttons["gateConfirm"])
-        let error = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "再算一算", "再算一算")).firstMatch
-        XCTAssertTrue(error.exists)
-        click(app.buttons["取消"])
-        XCTAssertFalse(app.textFields["gateAnswer"].exists)
-        capture("mac-parents")
-        click(app.buttons["完成"])
-        click(app.buttons["关于作者"])
-        click(app.buttons["authorEmail"])
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        click(app.buttons["取消"])
-        XCTAssertFalse(app.textFields["gateAnswer"].exists)
-        click(app.buttons["完成"])
+    }
+
+    func testInformationAndContactOptions() {
+        for title in ["给爸爸妈妈的话", "关于作者"] {
+            click(app.buttons[title])
+            reveal(app.buttons["authorEmail"])
+            XCTAssertTrue(app.buttons["authorEmail"].isHittable)
+            XCTAssertTrue(app.buttons["privacyPolicy"].exists)
+            if title == "给爸爸妈妈的话" { capture("mac-parents") }
+            click(app.buttons["完成"])
+        }
     }
 
     func testMemoryAndBalloonGameState() {
@@ -162,7 +155,7 @@ final class MacAppUITests: XCTestCase {
         click(app.buttons["关闭"])
     }
 
-    func testDrawingHistoryRestoreAndGatedPNGSave() {
+    func testDrawingHistoryRestoreAndPNGSave() {
         navigate("drawing")
         click(app.buttons["drawingToolpen"])
         let paper = app.images["paper"].exists ? app.images["paper"] : app.images["drawingCanvas"]
@@ -195,20 +188,16 @@ final class MacAppUITests: XCTestCase {
         click(app.buttons["undoDrawing"])
         XCTAssertEqual(text(paper), drawn)
         click(app.buttons["shareDrawing"])
-        XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))
-        click(app.buttons["取消"])
-        XCTAssertTrue(app.buttons["shareDrawing"].isEnabled)
-        click(app.buttons["shareDrawing"])
-        answerParentGate()
-        let panel = app.sheets.firstMatch
+        let panel = app.sheets["save-panel"]
         XCTAssertTrue(panel.waitForExistence(timeout: 5), app.debugDescription)
         let cancel = panel.buttons["Cancel"].exists ? panel.buttons["Cancel"] : panel.buttons["取消"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
         capture("mac-save-panel")
         cancel.click()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(text(paper), drawn)
         XCTAssertTrue(app.buttons["shareDrawing"].isEnabled)
         click(app.buttons["shareDrawing"])
-        answerParentGate()
         let savePanel = app.sheets["save-panel"]
         XCTAssertTrue(savePanel.waitForExistence(timeout: 5))
         let export = URL(fileURLWithPath: "/private/tmp/sprout-ui-\(UUID()).png")
@@ -297,14 +286,6 @@ final class MacAppUITests: XCTestCase {
         click(app.buttons["关闭"])
     }
 
-    private func answerParentGate() {
-        XCTAssertTrue(app.staticTexts["gateQuestion"].waitForExistence(timeout: 5))
-        let values = text(app.staticTexts["gateQuestion"]).components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init)
-        XCTAssertEqual(values.count, 2)
-        click(app.textFields["gateAnswer"])
-        app.textFields["gateAnswer"].typeText(String(values.reduce(0, +)))
-        click(app.buttons["gateConfirm"])
-    }
     private func text(_ element: XCUIElement) -> String { (element.value as? String) ?? element.label }
     private func navigate(_ area: String) { click(app.buttons["nav-\(area)"]) }
     private func openGame(_ id: String, search: String) {

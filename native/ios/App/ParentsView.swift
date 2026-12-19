@@ -3,61 +3,6 @@ import SwiftUI
 import KidSproutCore
 #endif
 
-struct ParentGate: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var answer = ""
-    @State private var showError = false
-    @FocusState private var answerFocused: Bool
-    @State private var left = Int.random(in: 12...19)
-    @State private var right = Int.random(in: 7...14)
-    var explanation: String? = nil
-    var onCancel: (() -> Void)? = nil
-    let success: () -> Void
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-            VStack(spacing: 24) {
-                Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 64)).foregroundStyle(Sprout.accent)
-                Text("请家长来帮忙").font(.largeTitle.bold())
-                Text(explanation ?? gateExplanation).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                Text("\(left) + \(right) = ?").font(.system(size: 36, weight: .bold, design: .rounded)).accessibilityIdentifier("gateQuestion")
-                TextField("输入答案", text: $answer)
-                    #if os(iOS)
-                    .keyboardType(.numberPad)
-                    #endif
-                    .textFieldStyle(.roundedBorder).font(.title2).multilineTextAlignment(.center).frame(maxWidth: 220).accessibilityIdentifier("gateAnswer").focused($answerFocused)
-                if showError { Text("再算一算，请家长填写。 ").foregroundStyle(Sprout.orange) }
-
-            }.padding(28).padding(.top, 24).frame(maxWidth: 560).frame(maxWidth: .infinity)
-            }
-                #if os(iOS)
-                .scrollDismissesKeyboard(.interactively)
-                #endif
-                .accessibilityIdentifier("parentGateScroll")
-                .safeAreaInset(edge: .bottom) {
-                    Button("家长确认，继续") { if Int(answer) == left + right { answerFocused = false; success() } else { showError = true; answer = "" } }.buttonStyle(BigButton()).frame(maxWidth: 300).accessibilityIdentifier("gateConfirm").padding(16).frame(maxWidth: .infinity).background(.regularMaterial)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { if let onCancel { onCancel() } else { dismiss() } }
-                    }
-                }
-        }
-        #if os(iOS)
-        .presentationDetents([.large]).presentationCompactAdaptation(.fullScreenCover)
-        #else
-        .frame(minWidth: 440, idealWidth: 500, minHeight: 420, idealHeight: 550)
-        #endif
-    }
-    private var gateExplanation: String {
-        #if os(macOS)
-        "即将选择 PNG 保存位置、打开邮件或外部网页。\n请家长完成小算术后继续。"
-        #else
-        "即将打开系统分享、邮件或外部网页。\n请家长完成小算术后继续。"
-        #endif
-    }
-}
-
 private struct ReportOptions: View {
     @Binding var startup: Bool
     @Binding var diagnostics: Bool
@@ -84,30 +29,15 @@ struct FirstReportChoice: View {
     @ObservedObject private var reports = Telemetry.shared
     @State private var startup = false
     @State private var diagnostics = false
-    @State private var verifying = false
     @State private var showPrivacy = false
 
     var body: some View {
-        Group {
-            if verifying {
-                ParentGate(explanation: "请家长完成小算术，确认同意开启\(selection)并向开发者发送所选数据。",
-                           onCancel: { verifying = false }) {
-                    choose(startup: startup, diagnostics: diagnostics)
-                }
-            } else {
-                options
-            }
-        }
+        options
         #if os(macOS)
         .frame(minWidth: 440, idealWidth: 510, minHeight: 420, idealHeight: 580)
         #else
         .presentationDetents([.large]).presentationCompactAdaptation(.fullScreenCover)
         #endif
-    }
-
-    private var selection: String {
-        if startup && diagnostics { return "「启动统计」和「异常日志」" }
-        return startup ? "「启动统计」" : "「异常日志」"
     }
 
     private var options: some View {
@@ -149,7 +79,7 @@ struct FirstReportChoice: View {
         Button("全部拒绝") { choose(startup: false, diagnostics: false) }
             .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("declineReports")
-        Button { verifying = true } label: {
+        Button { choose(startup: startup, diagnostics: diagnostics) } label: {
             Text("同意所选").padding(.horizontal, 18).frame(minHeight: 48)
                 .foregroundStyle(canConfirm ? Sprout.background : Sprout.muted)
                 .background(canConfirm ? Sprout.green : Sprout.line, in: Capsule())
@@ -158,45 +88,24 @@ struct FirstReportChoice: View {
 
     private func choose(startup: Bool, diagnostics: Bool) {
         reports.chooseReports(startup: startup, diagnostics: diagnostics)
-        if reports.needsInitialChoice { verifying = false } else { dismiss() }
+        if !reports.needsInitialChoice { dismiss() }
     }
 }
 
 private struct DiagnosticsPanel: View {
-    private enum Permission: String, Identifiable {
-        case startup = "启动统计", diagnostics = "异常日志"
-        var id: String { rawValue }
-    }
-
     @ObservedObject private var reports = Telemetry.shared
-    @State private var pending: Permission?
 
     var body: some View {
         Panel {
             Label("帮助改进萌呀", systemImage: "hand.raised.fill").font(.title3.bold())
             Text("本机会记住您的选择。可随时关闭，不影响学习。").font(.subheadline)
-            ReportOptions(startup: permission(.startup), diagnostics: permission(.diagnostics))
+            ReportOptions(
+                startup: Binding(get: { reports.startupEnabled }, set: reports.setStartup),
+                diagnostics: Binding(get: { reports.diagnosticsEnabled }, set: reports.setDiagnostics)
+            )
             if reports.storageFailure {
                 Text("本机未能保存设置或日志，请检查存储空间并重试。").foregroundStyle(Sprout.orange)
             }
-        }
-        .sheet(item: $pending) { choice in
-            ParentGate(explanation: "同意开启「\(choice.rawValue)」并向开发者发送上述数据，请家长完成小算术。") {
-                set(choice, enabled: true)
-                pending = nil
-            }
-        }
-    }
-
-    private func permission(_ choice: Permission) -> Binding<Bool> {
-        Binding(get: { choice == .startup ? reports.startupEnabled : reports.diagnosticsEnabled },
-                set: { if $0 { pending = choice } else { set(choice, enabled: false) } })
-    }
-
-    private func set(_ choice: Permission, enabled: Bool) {
-        switch choice {
-        case .startup: reports.setStartup(enabled)
-        case .diagnostics: reports.setDiagnostics(enabled)
         }
     }
 }
@@ -204,8 +113,6 @@ private struct DiagnosticsPanel: View {
 struct ParentsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
-    @State private var showGate = false
-    @State private var pendingMail = false
     @State private var mailUnavailable = false
     @State private var showPrivacy = false
     var body: some View {
@@ -240,11 +147,14 @@ struct ParentsView: View {
             Panel {
                 Text("关于作者").font(.title3.bold())
                 Text("欢迎提出建议，或告诉我使用中遇到的问题。")
-                Button { showGate = true } label: { Label { Text(verbatim: "service@feiwenchao.com") } icon: { Image(systemName: "envelope.fill") }.frame(minHeight: 44) }.accessibilityIdentifier("authorEmail")
-                Text("点击后请家长确认，再打开系统邮件应用。").font(.footnote).foregroundStyle(.secondary)
+                Button {
+                    openURL(URL(string: "mailto:service@feiwenchao.com")!) { mailUnavailable = !$0 }
+                } label: {
+                    Label { Text(verbatim: "service@feiwenchao.com") } icon: { Image(systemName: "envelope.fill") }.frame(minHeight: 44)
+                }.accessibilityIdentifier("authorEmail")
+                Text("点击邮箱将打开系统邮件应用。").font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("家长区")
-            .sheet(isPresented: $showGate, onDismiss: { if pendingMail { pendingMail = false; openURL(URL(string: "mailto:service@feiwenchao.com")!) { accepted in mailUnavailable = !accepted } } }) { ParentGate { pendingMail = true; showGate = false } }
             .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
             .alert("暂时无法打开邮件", isPresented: $mailUnavailable) { Button("知道了", role: .cancel) {} } message: { Text("请先在设备上设置邮件应用，也可以手动发送邮件到 service@feiwenchao.com。") }
     }
@@ -266,8 +176,6 @@ struct ParentsView: View {
 struct AuthorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var showGate = false
-    @State private var pendingMail = false
     @State private var unavailable = false
     @State private var showPrivacy = false
     var body: some View {
@@ -278,15 +186,18 @@ struct AuthorView: View {
                 Panel {
                     Text("我是一个 90 后程序员，也是一个孩子的爸爸。萌呀启蒙最初是我为自家娃做的小应用：希望把数字、拼音、字母和画画，变成一段轻松、有趣的亲子时光。").lineSpacing(7)
                     Text("如果它也陪伴了你的孩子，或你有任何建议、意见反馈，欢迎写信给我。每一个小想法，都可能让这里再长出一片新叶子。").lineSpacing(7)
-                    Button { showGate = true } label: { HStack { Image(systemName: "envelope"); Text(verbatim: "service@feiwenchao.com"); Spacer(); Image(systemName: "arrow.up.right") }.font(.subheadline).padding(16).frame(minHeight: 50).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 13)) }.buttonStyle(.plain).foregroundStyle(Sprout.green).accessibilityIdentifier("authorEmail")
-                    Text("点击邮箱后，请家长确认，再由系统邮件应用继续。").font(.caption).foregroundStyle(Sprout.muted)
+                    Button {
+                        openURL(URL(string: "mailto:service@feiwenchao.com")!) { unavailable = !$0 }
+                    } label: {
+                        HStack { Image(systemName: "envelope"); Text(verbatim: "service@feiwenchao.com"); Spacer(); Image(systemName: "arrow.up.right") }.font(.subheadline).padding(16).frame(minHeight: 50).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 13))
+                    }.buttonStyle(.plain).foregroundStyle(Sprout.green).accessibilityIdentifier("authorEmail")
+                    Text("点击邮箱将打开系统邮件应用。").font(.caption).foregroundStyle(Sprout.muted)
                 }
                 Button { showPrivacy = true } label: { Label("隐私政策", systemImage: "hand.raised.fill").frame(minHeight: 44) }
                     .accessibilityIdentifier("privacyPolicy")
                 Text("免费使用 · 没有广告、打赏或内购").font(.caption).foregroundStyle(Sprout.muted).frame(maxWidth: .infinity)
             }.navigationTitle("关于作者").toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }.frame(idealWidth: 570, idealHeight: 670)
-            .sheet(isPresented: $showGate, onDismiss: { if pendingMail { pendingMail = false; openURL(URL(string: "mailto:service@feiwenchao.com")!) { unavailable = !$0 } } }) { ParentGate { pendingMail = true; showGate = false } }
             .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
             .alert("暂时无法打开邮件", isPresented: $unavailable) { Button("知道了", role: .cancel) {} } message: { Text("请先设置系统邮件应用，也可以手动发邮件至 service@feiwenchao.com。") }
     }
@@ -299,17 +210,17 @@ struct PrivacyPolicyView: View {
             "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
             "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
             "首次启动时，请家长分别选择是否开启启动统计和异常日志。两项默认关闭，可全部拒绝。本机会记住选择，家长可随时在「家长区 → 帮助改进萌呀」修改。",
-            "仅在家长确认开启后，应用才通过 HTTPS 向开发者的 www.feiwenchao.com 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
+            "仅在您同意开启后，应用才通过 HTTPS 向开发者的 www.feiwenchao.com 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
             "关闭相应开关会停止发送并删除该类待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
         ]),
         ("二、语音与系统功能", [
-            "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。邮件、系统分享和保存图片仅在家长主动操作并确认后交由操作系统处理。"
+            "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。点击邮箱或导出画作时，由系统打开邮件、分享或保存界面，不会自动发送邮件或画作。"
         ]),
         ("三、儿童隐私", [
-            "本应用面向儿童与家长共同使用，提供离线学习内容，不以收集儿童个人信息为目的。涉及发送邮件、系统分享或打开外部网页的功能，会先提示家长确认。请家长陪伴孩子使用，并帮助孩子不要在邮件或其他外部服务中提交个人信息。"
+            "本应用面向儿童与家长共同使用，提供离线学习内容，不以收集儿童个人信息为目的。请家长陪伴孩子使用，并帮助孩子不要在邮件或其他外部服务中提交个人信息。"
         ]),
         ("四、第三方网站", [
-            "课程说明中可能提供教材资料来源链接。打开外部网站前会进行家长确认；这些网站由其运营者独立负责，请在访问前阅读相应的隐私政策。"
+            "课程说明中可能提供教材资料来源链接。点击链接会打开外部网站。各网站由其运营者独立负责，请在访问前阅读相应的隐私政策。"
         ]),
         ("五、政策更新与联系我们", [
             "如果本政策发生变化，我们会在公开隐私政策页面更新日期和内容，并同步本应用内的说明。对隐私或产品有任何问题，欢迎发送邮件至 service@feiwenchao.com。"
@@ -318,7 +229,7 @@ struct PrivacyPolicyView: View {
     var body: some View {
         NavigationStack {
             Page {
-                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 19 日")
+                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 20 日")
                 Text("萌呀启蒙（以下简称“本应用”）是一款由个人开发者制作的儿童启蒙学习应用，提供数字、拼音、英文字母、小游戏和画板练习。我们重视孩子和家长的隐私，并按本政策说明数据处理方式。").lineSpacing(6)
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     Panel {

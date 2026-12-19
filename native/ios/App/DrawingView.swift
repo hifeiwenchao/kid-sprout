@@ -204,12 +204,11 @@ struct DrawingView: View {
     @Environment(\.dismiss) private var dismiss
     var expanded = false
     @State private var showFullscreen = false
-    @State private var sheet: ExportSheet?
-    @State private var pendingShare = false
+    @State private var sharedDrawing: SharedDrawing?
     @State private var confirmClear = false
-    private enum ExportSheet: Identifiable {
-        case gate, share(URL)
-        var id: String { switch self { case .gate: "gate"; case .share: "share" } }
+    private struct SharedDrawing: Identifiable {
+        let url: URL
+        var id: URL { url }
     }
     var body: some View {
         Page {
@@ -242,11 +241,7 @@ struct DrawingView: View {
         .onChange(of: scenePhase) { _, state in if state != .active { board.save() } }
         .confirmationDialog("清空画纸？清空后可以点撤销找回。", isPresented: $confirmClear, titleVisibility: .visible) { Button("清空画纸", role: .destructive) { board.clear() } }
         .fullScreenCover(isPresented: $showFullscreen) { DrawingView(expanded: true).environmentObject(board).environmentObject(model) }
-        .sheet(item: $sheet, onDismiss: {
-            if pendingShare { pendingShare = false; if let url = board.exportPNG() { sheet = .share(url) } }
-        }) { route in
-            switch route { case .gate: ParentGate { pendingShare = true; sheet = nil }; case .share(let url): SystemShare(url: url) }
-        }
+        .sheet(item: $sharedDrawing) { SystemShare(url: $0.url) }
     }
     private var historyButtons: some View {
         Group {
@@ -257,7 +252,11 @@ struct DrawingView: View {
         }.font(.caption).frame(minHeight: 44)
     }
     private var exportButton: some View {
-        Button { sheet = .gate } label: { Label("保存我的画", systemImage: "square.and.arrow.up").frame(minHeight: 44) }.buttonStyle(.borderedProminent).accessibilityIdentifier("shareDrawing")
+        Button {
+            if let url = board.exportPNG() { sharedDrawing = SharedDrawing(url: url) }
+        } label: {
+            Label("保存我的画", systemImage: "square.and.arrow.up").frame(minHeight: 44)
+        }.buttonStyle(.borderedProminent).accessibilityIdentifier("shareDrawing")
     }
 }
 private struct SystemShare: UIViewControllerRepresentable {

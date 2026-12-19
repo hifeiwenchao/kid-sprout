@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -20,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -29,25 +27,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlin.random.Random
 
 class MainActivity:ComponentActivity(){
     private var model:AppState?=null
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();setContent{SproutTheme{val vm:AppState=viewModel();model=vm;SproutApp(vm)}}}
     override fun onStop(){super.onStop();model?.stopSpeech()}
 }
-private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
 
 @Composable fun SproutApp(vm:AppState){
     LaunchedEffect(vm) { vm.reports.start() }
     if (vm.reports.client.needsInitialChoice) FirstReportChoice(vm.reports)
-    var request by remember { mutableStateOf<ParentRequest?>(null) }
     var author by remember{mutableStateOf(false)}
     var showAchievements by remember{mutableStateOf(false)}
     var fullDrawing by remember{mutableStateOf(false)}
-    fun gate(action: () -> Unit) {
-        request = ParentRequest("离开学习空间前，请家长完成这道小算术。", action)
-    }
     val destinations=Page.entries.filter{it!=Page.PARENTS}
     BackHandler(vm.session!=null && vm.page==Page.GAMES){vm.leaveGame()}
     BackHandler(fullDrawing){fullDrawing=false}
@@ -90,10 +82,8 @@ private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
                                 Page.PINYIN->PinyinPage(vm)
                                 Page.ALPHABET->AlphabetPage(vm)
                                 Page.GAMES->if(vm.session!=null)GamePlayer(vm) else GameLibrary(vm)
-                                Page.DRAWING->DrawingWorkspace(vm,fullDrawing,{fullDrawing=!fullDrawing}){gate{vm.shareDrawing()}}
-                                Page.PARENTS -> ParentsPage(vm, { author = true }) { label, confirm ->
-                                    request = ParentRequest("确认开启「$label」并向开发者发送上述数据，请家长完成这道小算术。", confirm)
-                                }
+                                Page.DRAWING -> DrawingWorkspace(vm, fullDrawing, { fullDrawing = !fullDrawing }, vm::shareDrawing)
+                                Page.PARENTS -> ParentsPage(vm) { author = true }
                             }
                         }
                     }
@@ -112,35 +102,18 @@ private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
             }
         }
     }
-    request?.let { pending ->
-        ParentGate(pending.prompt, { request = null }) { request = null; pending.confirm() }
-    }
     if(showAchievements)AchievementsDialog(vm){showAchievements=false}
     if(author)AlertDialog(onDismissRequest={author=false},title={Text("关于作者")},text={Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
         Text("萌呀启蒙，最初是我为自家娃制作的小小学习空间。希望用温柔的画面和轻松的小游戏，让孩子在家长陪伴下保留好奇、快乐探索。")
         Text("欢迎提出建议，或反馈使用中遇到的问题。")
-        OutlinedButton(onClick={gate{vm.emailAuthor()}}){Text("service@feiwenchao.com  ↗")}
+        OutlinedButton(onClick = vm::emailAuthor){Text("service@feiwenchao.com  ↗")}
     }},confirmButton={TextButton(onClick={author=false}){Text("回到学习")}})
     vm.message?.let{message ->AlertDialog(onDismissRequest={vm.message=null},title={Text("温馨提示")},text={Text(message)},confirmButton={TextButton(onClick={vm.message=null}){Text("知道了")}})}
 }
 @Composable private fun FirstReportChoice(reports: AndroidReports) {
     var startup by rememberSaveable { mutableStateOf(false) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
-    var verifying by remember { mutableStateOf(false) }
     val reject = { reports.chooseReports(startup = false, diagnostics = false) }
-    if (verifying) {
-        val selection = when {
-            startup && diagnostics -> "「启动统计」和「异常日志」"
-            startup -> "「启动统计」"
-            else -> "「异常日志」"
-        }
-        ParentGate("请家长完成小算术，确认同意开启${selection}并向开发者发送所选数据。",
-            onDismiss = { verifying = false }, cancelLabel = "返回选择") {
-            reports.chooseReports(startup, diagnostics)
-            verifying = false
-        }
-        return
-    }
     AlertDialog(
         onDismissRequest = reject,
         properties = DialogProperties(dismissOnClickOutside = false),
@@ -164,18 +137,7 @@ private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
                 }
             }
         },
-        confirmButton = { Button(onClick = { verifying = true }, enabled = startup || diagnostics) { Text("同意所选") } },
+        confirmButton = { Button(onClick = { reports.chooseReports(startup, diagnostics) }, enabled = startup || diagnostics) { Text("同意所选") } },
         dismissButton = { OutlinedButton(onClick = reject) { Text("全部拒绝") } }
     )
-}
-
-@Composable private fun ParentGate(prompt:String,onDismiss:()->Unit,cancelLabel:String="返回学习",onVerified:()->Unit){
-    val left=remember{Random.nextInt(12,25)};val right=remember{Random.nextInt(7,16)}
-    var answer by remember{mutableStateOf("")};var error by remember{mutableStateOf(false)}
-    AlertDialog(onDismissRequest=onDismiss,title={Text("请家长来帮忙")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text(prompt)
-        Text("$left + $right = ?",style=MaterialTheme.typography.headlineMedium)
-        OutlinedTextField(answer,{answer=it.filter(Char::isDigit).take(3);error=false},label={Text("输入答案")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=error)
-        if(error)Text("请家长再算一算。",color=MaterialTheme.colorScheme.error)
-    }},confirmButton={TextButton(onClick={if(answer.toIntOrNull()==left+right)onVerified() else error=true}){Text("验证并继续")}},dismissButton={TextButton(onClick=onDismiss){Text(cancelLabel)}})
 }
