@@ -59,6 +59,7 @@ internal data class ReportReply(val status: Int, val retryAfter: Long = 0, val a
 }
 
 internal data class ReportState(
+    val initialChoiceMade: Boolean = false,
     val installation: String = "",
     val startup: Boolean = false,
     val since: Long = 0,
@@ -82,10 +83,12 @@ internal class Telemetry(
     private val seconds get() = now() / 1000
     private var state by mutableStateOf(runCatching {
         val restored = gson.fromJson(saved, ReportState::class.java)
-        require(restored.installation.matches(uuidPattern))
+        // Older saves already have an installation ID. A first-launch refusal has none.
+        require(restored.installation.matches(uuidPattern) || restored == ReportState(initialChoiceMade = true))
         require(restored.pending.size <= 20 && restored.pending.all { it.issue != null && it.valid(it.timestamp) })
         restored
     }.getOrDefault(ReportState()))
+    val needsInitialChoice get() = !state.initialChoiceMade && state.installation.isEmpty()
     val startupEnabled get() = state.startup
     val diagnosticsEnabled get() = state.since > 0
     var storageFailure by mutableStateOf(false)
@@ -97,12 +100,20 @@ internal class Telemetry(
     private val lastIssue = mutableMapOf<Issue, Long>()
 
     private fun save(next: ReportState): Boolean {
-        val updated = if (next.installation.isEmpty()) next.copy(installation = UUID.randomUUID().toString()) else next
+        val updated = if (next.installation.isEmpty() && (next.startup || next.since > 0))
+            next.copy(installation = UUID.randomUUID().toString()) else next
         storageFailure = !runCatching { persist(gson.toJson(updated)) }.getOrDefault(false)
         val revoking = (startupEnabled && !updated.startup) || (diagnosticsEnabled && updated.since == 0L)
         if (storageFailure && revoking) runCatching { forget() }
         if (!storageFailure || revoking) state = updated
         return !storageFailure
+    }
+
+    fun chooseReports(startup: Boolean, diagnostics: Boolean) {
+        if (!needsInitialChoice) return
+        val next = ReportState(initialChoiceMade = true, startup = startup, since = if (diagnostics) now() else 0)
+        if (save(next)) reportStartup()
+        else if (!startup && !diagnostics) state = next // Allow offline use even when storage is full.
     }
 
     fun setStartup(enabled: Boolean) {

@@ -27,6 +27,54 @@ class TelemetryTest {
         }, { clock }, wait, forget = { saved = null }
     )
 
+    @Test fun firstChoiceIsAtomicAndRememberedEvenWhenBothAreOff() {
+        for (startup in listOf(false, true)) for (diagnostics in listOf(false, true)) {
+            saved = null
+            requests.clear()
+            var writes = 0
+            val reports = client(store = { writes++; saved = it; true })
+            reports.start()
+            reports.record(Issue.DraftRead)
+            assertTrue(reports.needsInitialChoice)
+            assertNull(saved)
+            assertTrue(requests.isEmpty())
+            reports.chooseReports(startup, diagnostics)
+            reports.chooseReports(!startup, !diagnostics)
+            assertEquals(1, writes)
+            assertFalse(reports.needsInitialChoice)
+            val installation = JsonParser.parseString(saved).asJsonObject["installation"].asString
+            assertEquals(startup || diagnostics, installation.isNotEmpty())
+            reports.record(Issue.DraftWrite)
+
+            val restart = client()
+            assertFalse(restart.needsInitialChoice)
+            assertEquals(startup, restart.startupEnabled)
+            assertEquals(diagnostics, restart.diagnosticsEnabled)
+            restart.start()
+            restart.record(Issue.DraftWrite)
+            assertEquals(if (startup) 2 else 0, requests.count { it.first.endsWith("/report") })
+            assertEquals(if (diagnostics) 2 else 0, requests.count { it.first.endsWith("/crash") })
+
+            restart.setStartup(false)
+            restart.setDiagnostics(false)
+            val later = client()
+            assertFalse(later.needsInitialChoice)
+            assertFalse(later.startupEnabled)
+            assertFalse(later.diagnosticsEnabled)
+        }
+    }
+
+    @Test fun upgradeKeepsLegacyDecisionEvenAfterTurningEverythingOff() {
+        saved = """{"installation":"${UUID.randomUUID()}","startup":false,"since":0}"""
+        val reports = client()
+        assertFalse(reports.needsInitialChoice)
+        reports.chooseReports(true, true)
+        reports.start()
+        assertFalse(reports.startupEnabled)
+        assertFalse(reports.diagnosticsEnabled)
+        assertTrue(requests.isEmpty())
+    }
+
     @Test fun optInIsSeparateAndStableAcrossRestart() {
         val reports = client()
         reports.start()
@@ -50,6 +98,7 @@ class TelemetryTest {
         reports.setStartup(true)
         reports.setDiagnostics(false)
         val restart = client()
+        assertFalse(restart.needsInitialChoice)
         restart.start()
         restart.record(Issue.DrumPlayback)
         assertEquals(3, requests.size)
@@ -129,6 +178,12 @@ class TelemetryTest {
 
     @Test fun cannotEnableWhenPersistenceFails() {
         val reports = client(store = { false })
+        reports.chooseReports(true, true)
+        assertTrue(reports.needsInitialChoice)
+        assertFalse(reports.startupEnabled)
+        assertFalse(reports.diagnosticsEnabled)
+        reports.chooseReports(false, false)
+        assertFalse(reports.needsInitialChoice)
         reports.setStartup(true)
         reports.setDiagnostics(true)
         reports.start()

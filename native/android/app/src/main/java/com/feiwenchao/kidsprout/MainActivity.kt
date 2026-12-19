@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.random.Random
 
@@ -38,6 +40,7 @@ private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
 
 @Composable fun SproutApp(vm:AppState){
     LaunchedEffect(vm) { vm.reports.start() }
+    if (vm.reports.client.needsInitialChoice) FirstReportChoice(vm.reports)
     var request by remember { mutableStateOf<ParentRequest?>(null) }
     var author by remember{mutableStateOf(false)}
     var showAchievements by remember{mutableStateOf(false)}
@@ -120,13 +123,59 @@ private data class ParentRequest(val prompt: String, val confirm: () -> Unit)
     }},confirmButton={TextButton(onClick={author=false}){Text("回到学习")}})
     vm.message?.let{message ->AlertDialog(onDismissRequest={vm.message=null},title={Text("温馨提示")},text={Text(message)},confirmButton={TextButton(onClick={vm.message=null}){Text("知道了")}})}
 }
-@Composable private fun ParentGate(prompt:String,onDismiss:()->Unit,onVerified:()->Unit){
+@Composable private fun FirstReportChoice(reports: AndroidReports) {
+    var startup by rememberSaveable { mutableStateOf(false) }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf(false) }
+    val reject = { reports.chooseReports(startup = false, diagnostics = false) }
+    if (verifying) {
+        val selection = when {
+            startup && diagnostics -> "「启动统计」和「异常日志」"
+            startup -> "「启动统计」"
+            else -> "「异常日志」"
+        }
+        ParentGate("请家长完成小算术，确认同意开启${selection}并向开发者发送所选数据。",
+            onDismiss = { verifying = false }, cancelLabel = "返回选择") {
+            reports.chooseReports(startup, diagnostics)
+            verifying = false
+        }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = reject,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("请家长选择", Modifier.weight(1f))
+                val both = startup && diagnostics
+                TextButton(onClick = { startup = !both; diagnostics = !both }) {
+                    Text(if (both) "取消全选" else "全选两项")
+                }
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("帮助改进萌呀", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("两项都可以拒绝，不影响学习。本机会记住您的选择，之后可在家长区随时修改。")
+                ReportOptions(startup, diagnostics, { startup = it }, { diagnostics = it })
+                if (reports.client.storageFailure) {
+                    Text("未能保存，尚未开启。请重试或选择全部拒绝。", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { verifying = true }, enabled = startup || diagnostics) { Text("同意所选") } },
+        dismissButton = { OutlinedButton(onClick = reject) { Text("全部拒绝") } }
+    )
+}
+
+@Composable private fun ParentGate(prompt:String,onDismiss:()->Unit,cancelLabel:String="返回学习",onVerified:()->Unit){
     val left=remember{Random.nextInt(12,25)};val right=remember{Random.nextInt(7,16)}
     var answer by remember{mutableStateOf("")};var error by remember{mutableStateOf(false)}
-    AlertDialog(onDismissRequest=onDismiss,title={Text("请家长来帮忙")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    AlertDialog(onDismissRequest=onDismiss,title={Text("请家长来帮忙")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text(prompt)
         Text("$left + $right = ?",style=MaterialTheme.typography.headlineMedium)
         OutlinedTextField(answer,{answer=it.filter(Char::isDigit).take(3);error=false},label={Text("输入答案")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=error)
         if(error)Text("请家长再算一算。",color=MaterialTheme.colorScheme.error)
-    }},confirmButton={TextButton(onClick={if(answer.toIntOrNull()==left+right)onVerified() else error=true}){Text("验证并继续")}},dismissButton={TextButton(onClick=onDismiss){Text("返回学习")}})
+    }},confirmButton={TextButton(onClick={if(answer.toIntOrNull()==left+right)onVerified() else error=true}){Text("验证并继续")}},dismissButton={TextButton(onClick=onDismiss){Text(cancelLabel)}})
 }

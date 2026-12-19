@@ -80,18 +80,23 @@ import androidx.compose.ui.unit.sp
     val client = reports.client
     Panel {
         SectionTitle("帮助改进萌呀")
-        Text("两项都默认关闭，由家长分别选择，不影响离线学习。", lineHeight = 24.sp)
-        PermissionSwitch("启动统计", client.startupEnabled) {
-            if (it) gate("启动统计") { client.setStartup(true) } else client.setStartup(false)
-        }
-        Text("每次成功启动时发送一条记录，用于统计安装量和启动次数。", lineHeight = 24.sp)
-        PermissionSwitch("异常日志", client.diagnosticsEnabled) {
-            if (it) gate("异常日志") { reports.setDiagnostics(true) } else reports.setDiagnostics(false)
-        }
-        Text("出错时发送预设错误类别和严重程度，帮助定位故障。离线时可暂存 7 天。", lineHeight = 24.sp)
-        Text("两项都会向开发者的 www.feiwenchao.com 发送随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。关闭后清除该项待发记录。明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。", style = MaterialTheme.typography.bodySmall, lineHeight = 22.sp)
+        Text("本机会记住您的选择。可随时关闭，不影响学习。", lineHeight = 24.sp)
+        ReportOptions(client.startupEnabled, client.diagnosticsEnabled,
+            onStartup = { if (it) gate("启动统计") { client.setStartup(true) } else client.setStartup(false) },
+            onDiagnostics = { if (it) gate("异常日志") { reports.setDiagnostics(true) } else reports.setDiagnostics(false) })
         if (client.storageFailure) Text("本机未能保存设置或日志，请检查存储空间。", color = MaterialTheme.colorScheme.error)
     }
+}
+
+@Composable internal fun ReportOptions(
+    startup: Boolean, diagnostics: Boolean, onStartup: (Boolean) -> Unit, onDiagnostics: (Boolean) -> Unit
+) {
+    PermissionSwitch("启动统计", startup, onStartup)
+    Text("每次成功启动时发送一条记录，用于统计安装量和启动次数。")
+    HorizontalDivider()
+    PermissionSwitch("异常日志", diagnostics, onDiagnostics)
+    Text("出错时发送预设错误类别和严重程度，帮助修复故障。离线时最多暂存 7 天。")
+    Text("两项都会向开发者的 www.feiwenchao.com 发送随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。关闭后清除该项待发记录。明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。", style = MaterialTheme.typography.bodySmall, lineHeight = 21.sp)
 }
 
 @Composable private fun PermissionSwitch(label: String, enabled: Boolean, change: (Boolean) -> Unit) {

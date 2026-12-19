@@ -11,6 +11,7 @@ struct ParentGate: View {
     @State private var left = Int.random(in: 12...19)
     @State private var right = Int.random(in: 7...14)
     var explanation: String? = nil
+    var onCancel: (() -> Void)? = nil
     let success: () -> Void
     var body: some View {
         NavigationStack {
@@ -36,7 +37,11 @@ struct ParentGate: View {
                 .safeAreaInset(edge: .bottom) {
                     Button("家长确认，继续") { if Int(answer) == left + right { answerFocused = false; success() } else { showError = true; answer = "" } }.buttonStyle(BigButton()).frame(maxWidth: 300).accessibilityIdentifier("gateConfirm").padding(16).frame(maxWidth: .infinity).background(.regularMaterial)
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { if let onCancel { onCancel() } else { dismiss() } }
+                    }
+                }
         }
         #if os(iOS)
         .presentationDetents([.large]).presentationCompactAdaptation(.fullScreenCover)
@@ -53,6 +58,110 @@ struct ParentGate: View {
     }
 }
 
+private struct ReportOptions: View {
+    @Binding var startup: Bool
+    @Binding var diagnostics: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("启动统计", isOn: $startup).accessibilityIdentifier("startupReports")
+                .frame(minHeight: 44)
+            Text("每次成功启动时发送一条记录，用于统计安装量和启动次数。")
+                .font(.footnote).foregroundStyle(Sprout.muted)
+            Divider().padding(.top, 4)
+            Toggle("异常日志", isOn: $diagnostics).accessibilityIdentifier("crashReports")
+                .frame(minHeight: 44)
+            Text("出错时发送错误类别、严重程度和可用的崩溃信号，帮助修复故障。离线时最多暂存 7 天。")
+                .font(.footnote).foregroundStyle(Sprout.muted)
+        }.toggleStyle(.switch)
+        Text(verbatim: "两项都会向开发者的 www.feiwenchao.com 发送随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。关闭后清除该项待发记录。明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。")
+            .font(.footnote).foregroundStyle(Sprout.muted).lineSpacing(3)
+    }
+}
+
+struct FirstReportChoice: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var reports = Telemetry.shared
+    @State private var startup = false
+    @State private var diagnostics = false
+    @State private var verifying = false
+    @State private var showPrivacy = false
+
+    var body: some View {
+        Group {
+            if verifying {
+                ParentGate(explanation: "请家长完成小算术，确认同意开启\(selection)并向开发者发送所选数据。",
+                           onCancel: { verifying = false }) {
+                    choose(startup: startup, diagnostics: diagnostics)
+                }
+            } else {
+                options
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 440, idealWidth: 510, minHeight: 420, idealHeight: 580)
+        #else
+        .presentationDetents([.large]).presentationCompactAdaptation(.fullScreenCover)
+        #endif
+    }
+
+    private var selection: String {
+        if startup && diagnostics { return "「启动统计」和「异常日志」" }
+        return startup ? "「启动统计」" : "「异常日志」"
+    }
+
+    private var options: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Label("请家长选择", systemImage: "hand.raised.fill")
+                        .font(.headline).foregroundStyle(Sprout.green)
+                    Spacer()
+                    Button(startup && diagnostics ? "取消全选" : "全选两项") {
+                        let select = !(startup && diagnostics)
+                        startup = select
+                        diagnostics = select
+                    }.buttonStyle(.borderless).frame(minHeight: 44)
+                        .accessibilityIdentifier("selectAllReports")
+                }
+                SectionHeader(title: "帮助改进萌呀", detail: "两项都可以拒绝，不影响学习。本机会记住您的选择，之后可在家长区随时修改。")
+                Panel { ReportOptions(startup: $startup, diagnostics: $diagnostics) }
+                Button("查看隐私政策") { showPrivacy = true }.frame(minHeight: 44)
+            }.padding(22).frame(maxWidth: 580)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+                if reports.storageFailure {
+                    Text("未能保存，尚未开启。请重试或选择全部拒绝。").font(.footnote).foregroundStyle(Sprout.orange)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { actions }
+                    VStack(spacing: 8) { actions }
+                }.controlSize(.large)
+            }.padding(16).frame(maxWidth: .infinity).background(.regularMaterial)
+        }
+        .background(Sprout.background).foregroundStyle(Sprout.ink)
+        .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
+    }
+
+    @ViewBuilder private var actions: some View {
+        let canConfirm = startup || diagnostics
+        Button("全部拒绝") { choose(startup: false, diagnostics: false) }
+            .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("declineReports")
+        Button { verifying = true } label: {
+            Text("同意所选").padding(.horizontal, 18).frame(minHeight: 48)
+                .foregroundStyle(canConfirm ? Sprout.background : Sprout.muted)
+                .background(canConfirm ? Sprout.green : Sprout.line, in: Capsule())
+        }.buttonStyle(.plain).disabled(!canConfirm).accessibilityIdentifier("confirmReports")
+    }
+
+    private func choose(startup: Bool, diagnostics: Bool) {
+        reports.chooseReports(startup: startup, diagnostics: diagnostics)
+        if reports.needsInitialChoice { verifying = false } else { dismiss() }
+    }
+}
+
 private struct DiagnosticsPanel: View {
     private enum Permission: String, Identifiable {
         case startup = "启动统计", diagnostics = "异常日志"
@@ -65,17 +174,8 @@ private struct DiagnosticsPanel: View {
     var body: some View {
         Panel {
             Label("帮助改进萌呀", systemImage: "hand.raised.fill").font(.title3.bold())
-            Text("两项都默认关闭，由家长分别选择，不影响离线学习。").font(.subheadline)
-            Toggle("启动统计", isOn: permission(.startup)).accessibilityIdentifier("startupReports")
-                .frame(minHeight: 44)
-            Text("每次成功启动时发送一条记录，用于统计安装量和启动次数。")
-                .font(.footnote).foregroundStyle(Sprout.muted)
-            Toggle("异常日志", isOn: permission(.diagnostics)).accessibilityIdentifier("crashReports")
-                .frame(minHeight: 44)
-            Text("出错时发送错误类别和系统崩溃信号，帮助定位故障。离线时可暂存 7 天。")
-                .font(.footnote).foregroundStyle(Sprout.muted)
-            Text("两项都会向开发者发送随机安装和事件编号、应用版本、系统类型及时间，不含学习记录或画作。关闭后清除该项待发记录。明细保留 30 天，安装记录、每日活跃和问题汇总长期保留。")
-                .font(.footnote).foregroundStyle(Sprout.muted)
+            Text("本机会记住您的选择。可随时关闭，不影响学习。").font(.subheadline)
+            ReportOptions(startup: permission(.startup), diagnostics: permission(.diagnostics))
             if reports.storageFailure {
                 Text("本机未能保存设置或日志，请检查存储空间并重试。").foregroundStyle(Sprout.orange)
             }
@@ -198,7 +298,8 @@ struct PrivacyPolicyView: View {
         ("一、我们收集什么信息", [
             "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
             "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
-            "家长可在「给爸爸妈妈的话 → 帮助改进萌呀」分别开启或关闭启动统计、异常日志，默认都关闭。开启后，应用通过 HTTPS 向开发者的 www.feiwenchao.com 发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
+            "首次启动时，请家长分别选择是否开启启动统计和异常日志。两项默认关闭，可全部拒绝。本机会记住选择，家长可随时在「家长区 → 帮助改进萌呀」修改。",
+            "仅在家长确认开启后，应用才通过 HTTPS 向开发者的 www.feiwenchao.com 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
             "关闭相应开关会停止发送并删除该类待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
         ]),
         ("二、语音与系统功能", [

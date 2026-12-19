@@ -4,9 +4,19 @@ import XCTest
 final class AppUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    @MainActor private func launch(_ app: XCUIApplication) {
+        app.launch()
+        let decline = app.buttons["declineReports"]
+        if decline.waitForExistence(timeout: 2) {
+            XCTAssertFalse(app.buttons["confirmReports"].isEnabled)
+            decline.tap()
+            XCTAssertTrue(decline.waitForNonExistence(timeout: 3))
+        }
+    }
+
     @MainActor func testNumbersCountingAndProgressRestore() {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 10))
         capture("explore", app: app)
         navigate("numbers", app: app)
@@ -19,7 +29,7 @@ final class AppUITests: XCTestCase {
         capture("numbers", app: app)
         tap(app.buttons["完成"], app: app)
         app.terminate()
-        app.launch()
+        launch(app)
         navigate("numbers", app: app)
         reveal(app.buttons["lesson3"], app: app)
         XCTAssertTrue(app.buttons["lesson3"].label.contains("已认识"))
@@ -33,7 +43,7 @@ final class AppUITests: XCTestCase {
 
     @MainActor func testPinyinAlphabetAndCombinedGameFilters() {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         navigate("pinyin", app: app)
         let firstLesson = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "第1课，")).firstMatch
         tap(firstLesson, app: app)
@@ -83,7 +93,7 @@ final class AppUITests: XCTestCase {
 
     @MainActor func testFiveRoundChoiceGameRetryAndAnswerLock() throws {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         openGame("numbers-find", search: "数字捉迷藏", app: app)
         let names = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
         for round in 1...5 {
@@ -112,7 +122,7 @@ final class AppUITests: XCTestCase {
 
     @MainActor func testCountingAndComparisonSupportRetry() {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         openGame("numbers-count", search: "数一数水果", app: app)
         let quantity = app.buttons.matching(NSPredicate(format: "identifier MATCHES %@", "fruit[0-9]+")).count
         if quantity > 0 {
@@ -141,7 +151,7 @@ final class AppUITests: XCTestCase {
 
     @MainActor func testMemoryAndBalloonGameState() {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         openGame("numbers-memory", search: "记忆翻翻乐", app: app)
         let hiddenCards = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "翻开第 "))
         XCTAssertEqual(hiddenCards.count, 6)
@@ -171,7 +181,7 @@ final class AppUITests: XCTestCase {
 
     @MainActor func testDrawingHistoryRestoreShareAndAuthorGate() {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         navigate("drawing", app: app)
         tap(app.buttons["drawingToolpen"], app: app)
         let paper = app.otherElements["paper"].firstMatch
@@ -199,7 +209,7 @@ final class AppUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         navigate("home", app: app)
         app.terminate()
-        app.launch()
+        launch(app)
         navigate("drawing", app: app)
         reveal(app.buttons["clearDrawing"], app: app)
         XCTAssertTrue(app.buttons["clearDrawing"].isEnabled, "Saved strokes should survive relaunch")
@@ -247,7 +257,7 @@ final class AppUITests: XCTestCase {
     @MainActor func testDrawingControlsWithAccessibilityTextSize() {
         let app = XCUIApplication()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
-        app.launch()
+        launch(app)
         navigate("drawing", app: app)
         tap(app.buttons["drawingToolpen"], app: app)
         tap(app.buttons["shareDrawing"], app: app)
@@ -258,7 +268,7 @@ final class AppUITests: XCTestCase {
 
     @MainActor func testParentGateCompactLandscapeWithKeyboard() {
         let app = XCUIApplication()
-        app.launch()
+        launch(app)
         navigate("drawing", app: app)
         tap(app.buttons["shareDrawing"], app: app)
         XCTAssertTrue(app.textFields["gateAnswer"].waitForExistence(timeout: 5))

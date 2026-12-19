@@ -109,6 +109,7 @@ struct RootView: View {
     @State private var area: Area = .home
     @State private var showAuthor = false
     @State private var showParents = false
+    @State private var showReportChoice = Telemetry.shared.needsInitialChoice
     @State private var showAchievements = false
     var body: some View {
         GeometryReader { geometry in
@@ -129,6 +130,9 @@ struct RootView: View {
         .onChange(of: area) { _, _ in model.stopSpeaking() }
         .onAppear {
             Telemetry.shared.start(success: model.curriculum != nil && model.activities != nil)
+        }
+        .sheet(isPresented: $showReportChoice) {
+            FirstReportChoice().interactiveDismissDisabled()
         }
         .sheet(item: $model.activeGame, onDismiss: { model.stopSpeaking() }) { GamePlayerView(game: $0).environmentObject(model) }
         .sheet(isPresented: $showAuthor) { AuthorView().environmentObject(model) }

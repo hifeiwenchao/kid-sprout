@@ -23,6 +23,54 @@ final class TelemetryTests: XCTestCase {
         return data
     }
 
+    @MainActor func testInitialChoiceIsSavedOnceAndBothSwitchesSurviveUpgrades() async throws {
+        for (startup, diagnostics) in [(false, false), (true, false), (false, true), (true, true)] {
+            let directory = folder.appendingPathComponent("\(startup)-\(diagnostics)")
+            var requests = [URLRequest]()
+            let capture: (URLRequest) async throws -> ReportResponse = { requests.append($0); return self.accepted }
+            let first = Telemetry(directory: directory, version: "1", send: capture)
+            first.start(success: true)
+            first.record(.draftRead)
+            XCTAssertTrue(first.needsInitialChoice)
+            XCTAssertNil(first.state.installation)
+            first.chooseReports(startup: startup, diagnostics: diagnostics)
+            first.chooseReports(startup: !startup, diagnostics: !diagnostics)
+            XCTAssertFalse(first.needsInitialChoice)
+            XCTAssertEqual(first.state.installation != nil, startup || diagnostics)
+            first.record(.draftWrite)
+            await Task.yield()
+            let next = Telemetry(directory: directory, version: "2", send: capture)
+            XCTAssertFalse(next.needsInitialChoice)
+            XCTAssertEqual(next.state.installation, first.state.installation)
+            XCTAssertEqual(next.startupEnabled, startup)
+            XCTAssertEqual(next.diagnosticsEnabled, diagnostics)
+            next.start(success: true)
+            next.record(.draftWrite)
+            await Task.yield()
+            XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "report" }.count, startup ? 2 : 0)
+            XCTAssertEqual(requests.filter { $0.url?.lastPathComponent == "crash" }.count, diagnostics ? 2 : 0)
+            next.setStartup(false)
+            next.setDiagnostics(false)
+            let later = Telemetry(directory: directory, version: "3", send: capture)
+            XCTAssertFalse(later.needsInitialChoice)
+            XCTAssertFalse(later.startupEnabled)
+            XCTAssertFalse(later.diagnosticsEnabled)
+        }
+    }
+
+    @MainActor func testInitialSaveFailureNeverEnablesReportingOrBlocksRefusal() throws {
+        try Data().write(to: folder)
+        let client = Telemetry(directory: folder, version: "1")
+        client.chooseReports(startup: true, diagnostics: true)
+        XCTAssertTrue(client.needsInitialChoice)
+        XCTAssertTrue(client.storageFailure)
+        XCTAssertFalse(client.startupEnabled)
+        XCTAssertFalse(client.diagnosticsEnabled)
+        client.chooseReports(startup: false, diagnostics: false)
+        XCTAssertFalse(client.needsInitialChoice)
+        XCTAssertNil(client.state.installation)
+    }
+
     @MainActor func testSeparateConsentAndSingleLaunchAcrossViewsAndUpgrades() async throws {
         var requests = [URLRequest]()
         let capture: (URLRequest) async throws -> ReportResponse = { requests.append($0); return self.accepted }
@@ -49,6 +97,7 @@ final class TelemetryTests: XCTestCase {
         client.setStartup(true)
         client.setDiagnostics(false)
         let next = Telemetry(directory: folder, version: "1.1", send: capture)
+        XCTAssertFalse(next.needsInitialChoice)
         next.start(success: true)
         next.record(.imageExport)
         await Task.yield()

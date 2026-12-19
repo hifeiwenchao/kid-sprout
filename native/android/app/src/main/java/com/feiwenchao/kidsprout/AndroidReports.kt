@@ -46,6 +46,12 @@ internal class AndroidReports(application: Application) {
 
     init { if (client.diagnosticsEnabled) monitor(true) }
 
+    fun chooseReports(startup: Boolean, diagnostics: Boolean) {
+        if (!client.needsInitialChoice) return
+        client.chooseReports(startup, diagnostics)
+        if (client.diagnosticsEnabled) monitor(true)
+    }
+
     fun setDiagnostics(enabled: Boolean) {
         client.setDiagnostics(enabled)
         monitor(client.diagnosticsEnabled)

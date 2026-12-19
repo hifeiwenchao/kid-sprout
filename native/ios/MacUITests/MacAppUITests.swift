@@ -4,7 +4,16 @@ import AppKit
 
 final class MacAppUITests: XCTestCase {
     private let app = XCUIApplication()
-    override func setUpWithError() throws { continueAfterFailure = false; app.launch() }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app.launch()
+        let decline = app.buttons["declineReports"]
+        if decline.waitForExistence(timeout: 2) {
+            XCTAssertFalse(app.buttons["confirmReports"].isEnabled)
+            decline.click()
+            XCTAssertTrue(decline.waitForNonExistence(timeout: 3))
+        }
+    }
     override func tearDownWithError() throws { app.terminate() }
 
     func testLearningCountingAndProgressRestore() {

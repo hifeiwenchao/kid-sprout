@@ -113,6 +113,8 @@ struct ReportResponse {
     )
 
     struct State: Codable {
+        // Earlier versions saved a valid installation ID only after a parent opted in.
+        var initialChoiceMade: Bool?
         var installation: UUID?
         var startup = false
         var diagnosticsSince: Date?
@@ -123,6 +125,7 @@ struct ReportResponse {
 
     @Published private(set) var state: State
     @Published public private(set) var storageFailure = false
+    public var needsInitialChoice: Bool { state.initialChoiceMade != true && state.installation == nil }
     public var startupEnabled: Bool { state.startup }
     public var diagnosticsEnabled: Bool { state.diagnosticsSince != nil }
 
@@ -150,8 +153,13 @@ struct ReportResponse {
         self.send = send
         self.wait = wait
         let saved = try? JSONDecoder().decode(State.self, from: Data(contentsOf: file))
-        if let saved, saved.installation?.isV4 == true { state = saved }
-        else { state = State() }
+        if let saved, saved.installation?.isV4 == true {
+            state = saved
+        } else if let saved, saved.initialChoiceMade == true, !saved.startup, saved.diagnosticsSince == nil {
+            state = State(initialChoiceMade: true)
+        } else {
+            state = State()
+        }
     }
 
     /// Do not send anything until the per-install ID and consent are durably stored.
@@ -199,6 +207,20 @@ struct ReportResponse {
             }
             if !success { record(.courseLoad) }
         }
+        reportStartup()
+    }
+
+    /// Commit both switches together before sending anything or subscribing to MetricKit.
+    public func chooseReports(startup: Bool, diagnostics: Bool) {
+        guard needsInitialChoice else { return }
+        let next = State(initialChoiceMade: true, installation: startup || diagnostics ? UUID() : nil,
+                         startup: startup, diagnosticsSince: diagnostics ? now() : nil)
+        guard save(next) else {
+            // A full disk must not prevent learning or enable unsaved permissions.
+            if !startup && !diagnostics { state = next }
+            return
+        }
+        if started, diagnostics, let monitor { MXMetricManager.shared.add(monitor) }
         reportStartup()
     }
 
