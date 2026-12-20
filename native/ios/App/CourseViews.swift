@@ -35,7 +35,7 @@ private struct CourseSheet<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         NavigationStack {
-            Page { content() }
+            Page { SpeechNotice(); content() }
                 .navigationTitle(title)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.frame(minWidth: 44, minHeight: 44) } }
         }
@@ -181,7 +181,12 @@ private struct NumberLessonView: View {
                     .background(Sprout.mint, in: RoundedRectangle(cornerRadius: 22))
                     .accessibilityLabel("数字 \(value)，\(lesson.name)")
                     .accessibilityIdentifier("numberLessonSymbol")
-                Button { readNumber(lesson) } label: { Label("再听一遍", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered)
+                Button {
+                    if !model.progress.soundEnabled { model.progress.soundEnabled = true }
+                    readNumber(lesson)
+                } label: {
+                    Label(model.progress.soundEnabled ? "再听一遍" : "开启声音听数字", systemImage: "speaker.wave.2").frame(minHeight: 44)
+                }.buttonStyle(.bordered)
                 if value == 0 { zeroBasket }
                 else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 10)], spacing: 12) {
@@ -461,9 +466,11 @@ private struct PinyinLessonView: View {
             Text("\(item.example)  \(item.examplePinyin)").font(.title3.bold()).foregroundStyle(Sprout.ink)
             if item.symbol != "o" {
                 Button {
-                    model.speak(item.speech)
-                    feedback = model.progress.soundEnabled ? "正在听例字读音参考；也可以跟大人一起读。" : "现在是安静学习，看看例字和口型，也可以请大人陪读。"
-                } label: { Label("听例字", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered).tint(Sprout.purple)
+                    if !model.progress.soundEnabled { model.progress.soundEnabled = true }
+                    feedback = model.speak(item.speech) ? "正在听例字读音参考；也可以跟大人一起读。" : "看看例字和口型，也可以请大人陪读。"
+                } label: {
+                    Label(model.progress.soundEnabled ? "听例字" : "开启声音听例字", systemImage: "speaker.wave.2").frame(minHeight: 44)
+                }.buttonStyle(.bordered).tint(Sprout.purple)
             }
             if let note = item.referenceNote { Text(note).font(.subheadline).foregroundStyle(Sprout.muted) }
         }
@@ -692,18 +699,20 @@ private struct NumberSongView: View {
             } label: { Label(!model.progress.soundEnabled ? "开启声音听数字儿歌" : singing ? "暂停播放" : didPlay ? "继续听儿歌" : "播放数字儿歌", systemImage: singing ? "pause.fill" : "play.fill").frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Sprout.green)
             Text("也可以点一句，单独听一听。").font(.caption).foregroundStyle(Sprout.muted)
         }.onDisappear { pause() }
+        .onPlaybackInterrupted { pause() }
     }
     private func pause() { singing = false; playbackID = UUID(); model.stopSpeaking() }
     private func playLine(_ index: Int, id: UUID) {
         guard singing && playbackID == id else { return }
         guard index < lines.count else { singing = false; lineIndex = 0; return }
         lineIndex = index
-        model.speak(lines[index]) {
+        let started = model.speak(lines[index]) {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(400))
                 guard singing && playbackID == id else { return }
                 playLine(index + 1, id: id)
             }
         }
+        if !started { singing = false }
     }
 }

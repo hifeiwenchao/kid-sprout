@@ -87,7 +87,11 @@ struct ParentsView: View {
                     VStack(alignment: .leading, spacing: 8) { Text(String(format: "%02d · %@", index + 1, tip.0)).font(.headline).foregroundStyle(Sprout.green); Text(tip.1).font(.subheadline).lineSpacing(6).foregroundStyle(Sprout.muted) }
                 }
                 Toggle(isOn: $model.progress.soundEnabled) { Label("点读声音", systemImage: "speaker.wave.2.fill") }.frame(minHeight: 44).onChange(of: model.progress.soundEnabled) { _, enabled in if !enabled { model.stopSpeaking() } }
+                #if os(iOS)
+                Text("点读、儿歌和小鼓使用媒体音量，设备静音时也能播放。想安静学习，可以关闭上面的开关。").font(.footnote).foregroundStyle(Sprout.muted)
+                #else
                 Text("中文与英文使用对应的系统合成语音。无可用语音或静音时，仍可通过文字、口型和图形学习。").font(.footnote).foregroundStyle(Sprout.muted)
+                #endif
             }
             Panel {
                 Text("这台设备上的成长记录").font(.title3.bold())

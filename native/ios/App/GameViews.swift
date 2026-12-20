@@ -118,6 +118,7 @@ struct GameLibraryView: View {
             samples[index] = beatTime < 0.18 ? Float(sin(2 * .pi * (120 - 160 * beatTime) * beatTime) * exp(-28 * beatTime) * 0.55) : 0
         }
         do {
+            try LearningAudio.preparePlayback()
             if !engine.isRunning { try engine.start() }
             let token = generation; playing = true
             player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in Task { @MainActor in if self?.generation == token { self?.playing = false; self?.finished = true } } }
@@ -163,6 +164,7 @@ struct GamePlayerView: View {
                         Text("第 \(session.index + 1) / \(session.rounds.count) 关").font(.caption).foregroundStyle(Sprout.muted)
                     }
                     Text(round.prompt).font(.system(.title2, design: .rounded, weight: .bold)).frame(maxWidth: .infinity, alignment: .center).multilineTextAlignment(.center).accessibilityIdentifier("activityPrompt")
+                    SpeechNotice()
                     scene
                     if round.scene != "drum", round.speech != nil || round.speechLang == "en-US" {
                         Button { listen() } label: { Label(!model.progress.soundEnabled ? "开启声音听一听" : game.subject == .pinyin ? "听例字读音参考" : "再听一遍", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered).tint(game.subject.accent)
@@ -184,6 +186,7 @@ struct GamePlayerView: View {
         #endif
         .onAppear { model.recordGameVisit(game); startRound() }
         .onDisappear { mismatchTask?.cancel(); drum.stop(); model.stopSpeaking() }
+        .onPlaybackInterrupted { drum.stop() }
         .onChange(of: model.progress.soundEnabled) { _, enabled in if !enabled { drum.stop() } }
         .onChange(of: drum.finished) { _, finished in if finished { heardDrum = true } }
     }

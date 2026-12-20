@@ -42,11 +42,26 @@ struct KidSproutApp: App {
     }
 }
 
+@MainActor enum LearningAudio {
+    static func preparePlayback() throws {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        // 点读和小鼓使用媒体音量，不受响铃静音影响，也不暂停其他应用的音频。
+        if session.category != .playback || session.mode != .default || !session.categoryOptions.contains(.mixWithOthers) {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        }
+        // 来电等中断会使会话失效；只在实际播放前激活。
+        try session.setActive(true)
+        #endif
+    }
+}
+
 @MainActor final class AppModel: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published var progress: LearningProgress { didSet { repository.save(progress) } }
     @Published var activeGame: NativeGame?
     @Published var resumeSubject: NativeSubject?
     @Published private(set) var recentGameIDs: [String] = []
+    @Published private(set) var speechIssue: String?
     let curriculum: Curriculum?
     let activities: ActivityLibrary?
     private let repository = ProgressRepository()
@@ -60,19 +75,37 @@ struct KidSproutApp: App {
         super.init()
         recentGameIDs = RecentActivityHistory.normalized(UserDefaults.standard.stringArray(forKey: "sprout-recent-games-v1") ?? [], allowedIDs: activities?.games.map(\.id) ?? [])
         speaker.delegate = self
+        #if os(iOS)
+        speaker.usesApplicationAudioSession = true
+        #endif
         let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX"); format.dateFormat = "yyyy-MM-dd"
         progress.visitDates.insert(format.string(from: Date()))
     }
-    func speak(_ text: String, language: String = "zh-CN", completion: (() -> Void)? = nil) {
+    @discardableResult
+    func speak(_ text: String, language: String = "zh-CN", completion: (() -> Void)? = nil) -> Bool {
         stopSpeaking()
-        guard progress.soundEnabled else { return }
+        guard progress.soundEnabled else { return false }
+        guard let voice = AVSpeechSynthesisVoice(language: language) else {
+            speechIssue = "请在系统设置中下载\(language.hasPrefix("en") ? "英文" : "普通话")语音后再试。"
+            return false
+        }
+        do {
+            try LearningAudio.preparePlayback()
+        } catch {
+            speechIssue = "声音暂时无法播放，请检查音频输出后再试。"
+            return false
+        }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: language)
+        utterance.voice = voice
         utterance.rate = language.hasPrefix("en") ? 0.42 : 0.40
         activeUtterance = utterance; speechCompletion = completion
         speaker.speak(utterance)
+        return true
     }
-    func stopSpeaking() { speechCompletion = nil; activeUtterance = nil; speaker.stopSpeaking(at: .immediate) }
+    func stopSpeaking() {
+        if speechIssue != nil { speechIssue = nil }
+        speechCompletion = nil; activeUtterance = nil; speaker.stopSpeaking(at: .immediate)
+    }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
             guard let self, self.activeUtterance === utterance else { return }
@@ -90,6 +123,30 @@ struct KidSproutApp: App {
     func recordGameVisit(_ game: NativeGame) {
         recentGameIDs = RecentActivityHistory.recording(game.id, in: recentGameIDs, allowedIDs: activities?.games.map(\.id) ?? [])
         UserDefaults.standard.set(recentGameIDs, forKey: "sprout-recent-games-v1")
+    }
+}
+
+struct SpeechNotice: View {
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        if let issue = model.speechIssue {
+            Label(issue, systemImage: "speaker.slash").font(.subheadline).foregroundStyle(Sprout.orange)
+        }
+    }
+}
+
+extension View {
+    func onPlaybackInterrupted(_ action: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        self.onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+            if notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                action()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in action() }
+        #else
+        self
+        #endif
     }
 }
 
@@ -128,6 +185,7 @@ struct RootView: View {
             }.background(Sprout.background).foregroundStyle(Sprout.ink)
         }
         .onChange(of: area) { _, _ in model.stopSpeaking() }
+        .onPlaybackInterrupted { model.stopSpeaking() }
         .onAppear {
             Telemetry.shared.start(success: model.curriculum != nil && model.activities != nil)
         }
