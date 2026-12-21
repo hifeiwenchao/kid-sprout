@@ -6,19 +6,32 @@ import java.io.File
 
 class ParityTest {
     private fun asset(name: String) = File("../../shared/$name").readText()
-    @Test fun learningPathStartsAtZeroAndResumesAnOlderRecordWithoutASubject() {
+    @Test fun learningPathStartsAtOneAndResumesAnOlderRecordWithoutASubject() {
         val curriculum = Curriculum.decode(asset("curriculum.json"))
         val start = LearningPath(curriculum, Progress())
         assertEquals(listOf("numbers", "pinyin", "alphabet"), start.steps.map { it.lesson.subject })
-        assertEquals(Lesson.Number(0), start.recommendation().lesson)
-        assertEquals("开始学习 · 数字 0", start.recommendation().actionLabel)
-        assertEquals(Lesson.Number(0), start.homeRecommendation("alphabet").lesson)
+        assertEquals(Lesson.Number(1), start.recommendation().lesson)
+        assertEquals("开始学习 · 数字 1", start.recommendation().actionLabel)
+        assertEquals(Lesson.Number(1), start.homeRecommendation("alphabet").lesson)
         assertEquals(Lesson.Letter(curriculum.alphabet.letters.first()), start.recommendation("alphabet").lesson)
 
         val legacy = ProgressCodec.decode("""{"version":1,"learnedPinyin":["lesson-1","lesson-3"]}""")
         val path = LearningPath(curriculum, legacy)
         assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons[1]), path.homeRecommendation("numbers").lesson)
         assertEquals("继续学习 · 拼音第 2 课", path.recommendation("unknown").actionLabel)
+    }
+
+    @Test fun numbersTeachZeroLastAndRespectPreviouslyLearnedValues() {
+        val curriculum = Curriculum.decode(asset("curriculum.json"))
+        var progress = Progress()
+        for (value in (1..10).toList() + 0) {
+            val path = LearningPath(curriculum, progress)
+            assertEquals(Lesson.Number(value), path.homeRecommendation("numbers").lesson)
+            assertEquals(Lesson.Number(value), path.recommendation("numbers").lesson)
+            progress = progress.copy(learned = progress.learned + value)
+        }
+        val legacy = ProgressCodec.decode("""{"version":1,"learned":[0,1,2,4],"lastNumber":0}""")
+        assertEquals("继续学习 · 数字 3", LearningPath(curriculum, legacy).recommendation().actionLabel)
     }
 
     @Test fun learningPathFillsGapsAndOffersRealReviewAfterAllSubjects() {
@@ -32,7 +45,7 @@ class ParityTest {
 
         progress = progress.copy(learned = (0..10).toSet())
         path = LearningPath(curriculum, progress)
-        assertEquals("复习 · 数字 0", path.steps.first().actionLabel)
+        assertEquals("复习 · 数字 1", path.steps.first().actionLabel)
         assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons.first()), path.recommendation("numbers").lesson)
         progress = progress.copy(learnedPinyin = curriculum.pinyin.lessons.map { it.id }.toSet())
         path = LearningPath(curriculum, progress)
@@ -42,7 +55,7 @@ class ParityTest {
         path = LearningPath(curriculum, progress)
         assertTrue(path.steps.all { it.mode == LearningStep.Mode.REVIEW })
         assertEquals("复习 · 拼音第 1 课", path.homeRecommendation("pinyin").actionLabel)
-        assertEquals(Lesson.Number(0), path.recommendation().lesson)
+        assertEquals(Lesson.Number(1), path.recommendation().lesson)
         assertEquals("复习 · 字母 A", path.recommendation("alphabet").actionLabel)
         assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons.first()), path.recommendation("pinyin").lesson)
     }
@@ -143,7 +156,7 @@ class ParityTest {
         assertEquals(3,achievements(p).count{it.earned})
         val completed=p.copy(learned=(0..10).toSet(),learnedPinyin=(1..14).map{"lesson-$it"}.toSet(),learnedLetters=('A'..'Z').map{it.toString()}.toSet(),stars=1)
         assertTrue(achievements(completed).all{it.earned})
-        assertEquals(0,curriculum.nextNumber(completed));assertEquals("lesson-1",curriculum.nextPinyin(completed).id);assertEquals("A",curriculum.nextLetter(completed).id)
+        assertEquals(1,curriculum.nextNumber(completed));assertEquals("lesson-1",curriculum.nextPinyin(completed).id);assertEquals("A",curriculum.nextLetter(completed).id)
     }
     @Test fun drumCannotBeAnsweredBeforeAFullListenOrSilentHintAndLocksDuringPlayback() {
         val listening=DrumListening()

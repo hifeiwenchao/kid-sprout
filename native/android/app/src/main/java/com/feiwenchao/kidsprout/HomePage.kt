@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
             val columns=if(maxWidth>=700.dp)3 else 1
             val cardWidth=(maxWidth-12.dp*(columns-1))/columns
             FlowRow(maxItemsInEachRow=columns,horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                listOf(Triple(Page.NUMBERS,"0 — 10","认识数字，感受数量"),Triple(Page.PINYIN,"a o e","听听声音，慢慢拼读"),Triple(Page.ALPHABET,"Aa Bb Cc","认识字母，发现新单词")).forEachIndexed{index,(page,art,note)->
+                listOf(Triple(Page.NUMBERS,"1 2 3","从 1 数到 10，再认识 0"),Triple(Page.PINYIN,"a o e","听听声音，慢慢拼读"),Triple(Page.ALPHABET,"Aa Bb Cc","认识字母，发现新单词")).forEachIndexed{index,(page,art,note)->
                     OutlinedCard(onClick={vm.page=page},modifier=Modifier.width(cardWidth),shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
                         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                             Text("0${index+1}  ·  ${page.label}",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)

@@ -352,7 +352,7 @@ struct ExploreView: View {
                 HStack { Text(subject == .numbers ? "01 / 数字启蒙" : subject == .pinyin ? "02 / 中文启蒙" : "03 / 英语启蒙").font(.caption); Spacer(); Image(systemName: "arrow.up.right") }
                 Text(subject == .numbers ? "1 2 3" : subject == .pinyin ? "a o e" : "A a").font(.system(size: 57, weight: .bold, design: subject == .pinyin ? .serif : .rounded)).frame(maxWidth: .infinity).padding(.vertical, 8)
                 Text(subject.title).font(.title2.bold())
-                Text(subject == .numbers ? "从 0 到 10，和数字交朋友" : subject == .pinyin ? "跟着课次小路，慢慢学会拼读" : "从 Aa 到 Zz，打开字母的奇妙森林").font(.caption).lineSpacing(4)
+                Text(subject == .numbers ? "从 1 数到 10，再认识 0" : subject == .pinyin ? "跟着课次小路，慢慢学会拼读" : "从 Aa 到 Zz，打开字母的奇妙森林").font(.caption).lineSpacing(4)
                 Divider().overlay(subject.accent.opacity(0.15))
                 HStack { Text("\(learned(subject)) / \(total(subject)) 位新朋友"); Spacer(); Text("20 个小游戏") }.font(.caption2)
                 ProgressView(value: Double(learned(subject)), total: Double(total(subject))).tint(subject.accent)

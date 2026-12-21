@@ -19,7 +19,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable fun NumbersPage(vm:AppState){
     var song by remember{mutableStateOf(false)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-        item{PageTitle("01 / NUMBER GARDEN","和数字，交个朋友 🌱","从 0 到 10，听一听、数一数、玩一玩。每一个小发现，都值得一颗星星。")}
+        item{PageTitle("01 / NUMBER GARDEN","和数字，交个朋友 🌱","从 1 数到 10，再看看空篮子里藏着的 0。")}
         item{OutlinedButton(onClick={song=true}){Text("♫ 听首数字儿歌")}}
         item{NumberCatalog(vm)}
         item{Text("已认识 ${vm.progress.learned.size} / 11 个数字朋友",color=MaterialTheme.colorScheme.primary)}
@@ -30,7 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable private fun NumberCatalog(vm:AppState){BoxWithConstraints{
     val columns=if(maxWidth>=840.dp)4 else if(maxWidth>=560.dp)3 else 2
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        vm.curriculum.numbers.chunked(columns).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        vm.curriculum.numbersInTeachingOrder.chunked(columns).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
             row.forEach{n->OutlinedCard(onClick={vm.openLesson(Lesson.Number(n.value))},modifier=Modifier.weight(1f),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Column(Modifier.fillMaxWidth().padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.name,style=MaterialTheme.typography.labelLarge);Text(if(n.value in vm.progress.learned)"✓" else "♫",color=MaterialTheme.colorScheme.primary)}
@@ -46,7 +46,9 @@ import androidx.compose.ui.window.DialogProperties
 }}
 @Composable private fun NumberDetails(vm: AppState, current: Lesson.Number, review: () -> Unit) {
     val number = current.value
-    val lesson = vm.curriculum.numbers[number]
+    val lessons = vm.curriculum.numbersInTeachingOrder
+    val index = lessons.indexOfFirst { it.value == number }
+    val lesson = lessons[index]
     var touched by remember(number){mutableStateOf<List<Int>>(emptyList())};var zeroApple by remember(number){mutableStateOf(false)}
     LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp)){
         item{Panel{
@@ -69,8 +71,8 @@ import androidx.compose.ui.window.DialogProperties
                 Text("已数 ${touched.size} / $number ${lesson.unit}",color=MaterialTheme.colorScheme.primary)
             }
             LessonActions(vm, current, number in vm.progress.learned, "我认识这个数字啦", review,
-                previous = vm.curriculum.numbers.getOrNull(number - 1)?.let { Lesson.Number(it.value) },
-                next = vm.curriculum.numbers.getOrNull(number + 1)?.let { Lesson.Number(it.value) })
+                previous = lessons.getOrNull(index - 1)?.let { Lesson.Number(it.value) },
+                next = lessons.getOrNull(index + 1)?.let { Lesson.Number(it.value) })
         }}
         item{MemorySceneView(vm,"numbers",number.toString())}
         item{LessonTracing(vm,"numbers:$number")}

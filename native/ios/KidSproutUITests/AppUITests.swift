@@ -85,6 +85,35 @@ final class AppUITests: XCTestCase {
         if finish.exists { tap(finish, app: app) }
     }
 
+    @MainActor func testNumberSongAndPageTurnsTeachZeroLast() {
+        let app = XCUIApplication()
+        launch(app)
+        navigate("numbers", app: app)
+        tap(app.buttons["听首数字儿歌"], app: app)
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "第1句，")).firstMatch
+        let last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "第11句，")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.label.contains("一像铅笔"), first.label)
+        reveal(last, app: app)
+        XCTAssertTrue(last.label.contains("零像鸡蛋"), last.label)
+        tap(app.buttons["完成"], app: app)
+
+        tap(app.buttons["lesson1"], app: app)
+        reveal(app.buttons["lessonHome"], app: app)
+        XCTAssertFalse(app.buttons["← 上一个"].exists)
+        tap(app.buttons["完成"], app: app)
+        reveal(app.buttons["lesson0"], app: app)
+        XCTAssertLessThan(app.buttons["lesson10"].frame.minY, app.buttons["lesson0"].frame.minY)
+        tap(app.buttons["lesson10"], app: app)
+        let next = app.buttons.matching(NSPredicate(format: "label IN %@", ["下一个 →", "继续学习 · 数字 0"])).firstMatch
+        tap(next, app: app)
+        assertOpenLesson("数字 0", app: app)
+        reveal(app.buttons["← 上一个"], app: app)
+        XCTAssertFalse(app.buttons["下一个 →"].exists)
+        tap(app.buttons["← 上一个"], app: app)
+        assertOpenLesson("数字 10", app: app)
+    }
+
     @MainActor func testNumbersCountingAndProgressRestore() {
         let app = XCUIApplication()
         launch(app)

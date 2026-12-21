@@ -144,16 +144,16 @@ struct NumbersView: View {
     @State private var showingSong = false
     var body: some View {
         Page {
-            CourseHeading(eyebrow: "01 / NUMBER GARDEN", title: "和数字，交个朋友", subtitle: "从 0 到 10，听一听、数一数、玩一玩。每一个小发现，都值得一颗星星。")
+            CourseHeading(eyebrow: "01 / NUMBER GARDEN", title: "和数字，交个朋友", subtitle: "从 1 数到 10，再看看空篮子里藏着的 0。")
             Button { showingSong = true } label: { Label("听首数字儿歌", systemImage: "music.note").frame(minHeight: 44) }
                 .buttonStyle(.bordered).tint(Sprout.green)
-            if let lessons = model.curriculum?.numbers, !lessons.isEmpty {
-                CourseHeading(eyebrow: "每一个数字，都是新朋友", title: "认识数字 0–10", subtitle: "点一点小卡片，听听数字的声音")
+            if let lessons = model.curriculum?.numbersInTeachingOrder, !lessons.isEmpty {
+                CourseHeading(eyebrow: "每一个数字，都是新朋友", title: "认识数字", subtitle: "点一点小卡片，听听数字的声音")
                 ViewThatFits(in: .horizontal) {
                     numberGrid(lessons, compact: false).frame(minWidth: 560)
                     numberGrid(lessons, compact: true)
                 }
-                numberProgress
+                numberProgress(lessons)
                 SubjectStartButton(subject: .numbers)
                 GameLibraryView(subject: .numbers)
             } else {
@@ -161,7 +161,11 @@ struct NumbersView: View {
             }
         }
         .navigationTitle("数字乐园")
-        .sheet(isPresented: $showingSong) { NumberSongView() }
+        .sheet(isPresented: $showingSong) {
+            if let lessons = model.curriculum?.numbersInTeachingOrder {
+                NumberSongView(lessons: lessons)
+            }
+        }
     }
     private func numberGrid(_ lessons: [NumberLesson], compact: Bool) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 13), count: compact ? 2 : 5), spacing: 13) {
@@ -172,12 +176,14 @@ struct NumbersView: View {
             }
         }
     }
-    private var numberProgress: some View {
+    private func numberProgress(_ lessons: [NumberLesson]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(model.progress.learnedNumbers.count == 11 ? "真棒！11 个数字朋友都认识你啦！" : model.progress.learnedNumbers.isEmpty ? "收集你的数字小星星，开始第一步吧！" : "真棒！你已经认识 \(model.progress.learnedNumbers.count) 个数字朋友啦", systemImage: "star")
                 .font(.caption).foregroundStyle(Sprout.muted)
             HStack(spacing: 6) {
-                ForEach(0...10, id: \.self) { value in Circle().fill(model.progress.learnedNumbers.contains(value) ? Sprout.green : Sprout.line).frame(width: 7, height: 7) }
+                ForEach(lessons) { lesson in
+                    Circle().fill(model.progress.learnedNumbers.contains(lesson.value) ? Sprout.green : Sprout.line).frame(width: 7, height: 7)
+                }
                 Spacer()
                 Text("\(model.progress.learnedNumbers.count) / 11").font(.caption.monospacedDigit()).foregroundStyle(Sprout.muted)
             }
@@ -228,10 +234,12 @@ private struct NumberLessonView: View {
     @State private var visited: Set<Int> = []
     @State private var hasApple = false
     @State private var presentedGame: NativeGame?
-    private var lesson: NumberLesson? { model.curriculum?.numbers.first { $0.value == value } }
     var body: some View {
+        let lessons = model.curriculum?.numbersInTeachingOrder ?? []
+        let index = lessons.firstIndex { $0.value == value }
         CourseSheet(title: Lesson.number(value).title) {
-            if let lesson {
+            if let index {
+                let lesson = lessons[index]
                 CourseHeading(eyebrow: "认识一位新朋友", title: "你好，我是数字\(lesson.name)！", subtitle: value == 0 ? "一个也没有，可以用 0 表示。" : "\(lesson.name)\(lesson.unit)\(lesson.fruit)，一起数一数")
                 Text(String(value))
                     .font(.system(size: 112, weight: .bold, design: .rounded))
@@ -280,15 +288,15 @@ private struct NumberLessonView: View {
                     }.buttonStyle(.bordered).frame(minHeight: 44)
                 }
                 LessonActions(current: .number(value),
-                              previous: value > 0 ? .number(value - 1) : nil,
-                              next: value < 10 ? .number(value + 1) : nil)
+                              previous: index > 0 ? .number(lessons[index - 1].value) : nil,
+                              next: index + 1 < lessons.count ? .number(lessons[index + 1].value) : nil)
                 Text(value == 0 ? "数字排排队：0 在 1 的前面。试试放入苹果，再把它拿走。" : "数过的物体会亮起来，重复点也不会多算。")
                     .font(.caption).foregroundStyle(Sprout.muted)
             }
         }
         .onAppear {
             model.markLearned(.number(value))
-            if let lesson { readNumber(lesson) }
+            if let index { readNumber(lessons[index]) }
         }
         .onDisappear { model.stopSpeaking() }
         .gameSheet(item: $presentedGame)
@@ -714,6 +722,7 @@ private struct AlphabetLessonView: View {
 
 private struct NumberSongView: View {
     @EnvironmentObject private var model: AppModel
+    let lessons: [NumberLesson]
     @State private var singing = false
     @State private var lineIndex = 0
     @State private var didPlay = false
@@ -722,12 +731,13 @@ private struct NumberSongView: View {
     var body: some View {
         CourseSheet(title: "数字朋友歌") {
             CourseHeading(eyebrow: "唱唱念念，记住数字", title: "数字朋友歌", subtitle: "拍一拍小手，跟着节奏一起念")
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            ForEach(Array(lessons.enumerated()), id: \.element.id) { index, lesson in
+                let line = lines[lesson.value]
                 Button {
                     pause(); lineIndex = index; didPlay = true; model.progress.soundEnabled = true; model.speak(line)
                 } label: {
                     HStack(spacing: 14) {
-                        Text("\(index)").font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(CourseColors.number(index)).frame(width: 40, height: 43).background(CourseColors.number(index).opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                        Text("\(lesson.value)").font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(CourseColors.number(lesson.value)).frame(width: 40, height: 43).background(CourseColors.number(lesson.value).opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
                         Text(line).font(.subheadline).foregroundStyle(Sprout.ink).frame(maxWidth: .infinity, alignment: .leading)
                         if singing && lineIndex == index { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Sprout.green) }
                         else if !model.progress.soundEnabled { Text("开启声音\n听这一句").font(.caption2).foregroundStyle(Sprout.green) }
@@ -745,9 +755,9 @@ private struct NumberSongView: View {
     private func pause() { singing = false; playbackID = UUID(); model.stopSpeaking() }
     private func playLine(_ index: Int, id: UUID) {
         guard singing && playbackID == id else { return }
-        guard index < lines.count else { singing = false; lineIndex = 0; return }
+        guard index < lessons.count else { singing = false; lineIndex = 0; return }
         lineIndex = index
-        let started = model.speak(lines[index]) {
+        let started = model.speak(lines[lessons[index].value]) {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(400))
                 guard singing && playbackID == id else { return }

@@ -173,6 +173,11 @@ public struct Curriculum: Decodable, Sendable {
     public let alphabet: AlphabetCurriculum
     public let memoryScenes: [MemoryScene]
     public let tracingTemplates: [TracingTemplate]
+    // The v1 file stores 0...10 by value. Teach zero after counting to ten.
+    public var numbersInTeachingOrder: [NumberLesson] {
+        Array(numbers.dropFirst()) + Array(numbers.prefix(1))
+    }
+
     private enum CodingKeys: String, CodingKey { case schemaVersion, brand, numbers, pinyin, alphabet, memoryScenes, tracingTemplates }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -242,7 +247,7 @@ public struct LearningPath: Sendable {
             return LearningStep(lesson: lesson(next), mode: learned.isEmpty ? .start : .resume)
         }
         steps = [
-            step(curriculum.numbers, learned: progress.learnedNumbers) { .number($0.value) },
+            step(curriculum.numbersInTeachingOrder, learned: progress.learnedNumbers) { .number($0.value) },
             step(curriculum.pinyin.lessons, learned: progress.learnedPinyin, lesson: Lesson.pinyin),
             step(curriculum.alphabet.letters, learned: progress.learnedLetters, lesson: Lesson.letter)
         ].compactMap { $0 }

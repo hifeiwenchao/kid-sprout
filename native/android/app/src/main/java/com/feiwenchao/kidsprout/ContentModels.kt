@@ -16,7 +16,14 @@ data class MemoryScene(val subject:String,val symbol:String,val title:String,val
 data class TracingTemplate(val id:String,val group:String,val label:String,val asset:String)
 data class Curriculum(val schemaVersion:Int,val brand:String,val numbers:List<NumberLesson>,val pinyin:PinyinContent,
                       val alphabet:AlphabetContent,val memoryScenes:List<MemoryScene>,val tracingTemplates:List<TracingTemplate>) {
-    fun nextNumber(progress:Progress)=numbers.firstOrNull{it.value !in progress.learned}?.value?:0
+    // The v1 file stores 0..10 by value. Teach zero after counting to ten.
+    val numbersInTeachingOrder: List<NumberLesson>
+        get() = numbers.drop(1) + numbers.take(1)
+
+    fun nextNumber(progress: Progress): Int {
+        val lessons = numbersInTeachingOrder
+        return lessons.firstOrNull { it.value !in progress.learned }?.value ?: lessons.first().value
+    }
     fun nextPinyin(progress:Progress)=pinyin.lessons.firstOrNull{it.id !in progress.learnedPinyin}?:pinyin.lessons.first()
     fun nextLetter(progress:Progress)=alphabet.letters.firstOrNull{it.id !in progress.learnedLetters}?:alphabet.letters.first()
     companion object {
