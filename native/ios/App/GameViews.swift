@@ -31,6 +31,18 @@ extension View {
     func gameSheet(item: Binding<NativeGame?>) -> some View { modifier(GameSheet(game: item)) }
 }
 
+#if os(iOS)
+// A slow drag that starts on a card should only scroll the game list.
+private struct GameCardTapStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .onTapGesture { configuration.trigger() }
+            .accessibilityAction { configuration.trigger() }
+    }
+}
+#endif
+
 struct GameCard: View {
     @EnvironmentObject private var model: AppModel
     @State private var presentedGame: NativeGame?
@@ -51,8 +63,14 @@ struct GameCard: View {
                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(Sprout.muted)
             }.padding(compact ? 16 : 20).frame(maxWidth: .infinity, minHeight: compact ? 100 : 125, alignment: .leading)
                 .background(Sprout.panel, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Sprout.line))
-        }.buttonStyle(SproutCardButton()).accessibilityIdentifier("game-\(game.id)")
-            .gameSheet(item: $presentedGame)
+        }
+        #if os(iOS)
+        .buttonStyle(GameCardTapStyle())
+        #else
+        .buttonStyle(SproutCardButton())
+        #endif
+        .accessibilityIdentifier("game-\(game.id)")
+        .gameSheet(item: $presentedGame)
     }
     private var cardAsset: String? {
         guard game.subject == .numbers else { return nil }
@@ -254,7 +272,13 @@ private struct GamePlayerView: View {
             VStack(spacing: 15) { DrumIllustration().frame(height: 125); Button { listen() } label: { Label(drum.playing ? "正在敲鼓…" : !model.progress.soundEnabled ? "开启声音听一听" : "再听一遍小鼓", systemImage: "play.fill").frame(minHeight: 44) }.buttonStyle(.borderedProminent).disabled(drum.playing || session.solved); Toggle("展开鼓点提示，无声也能玩", isOn: $showDrumHint).font(.caption).disabled(drum.playing); if showDrumHint { Text(Array(repeating: "●", count: round.count ?? 0).joined(separator: "  ")).font(.title2).foregroundStyle(Sprout.gold) }; if let error = drum.error { Text(error).font(.caption).foregroundStyle(Sprout.orange) } }.padding(22).frame(maxWidth: .infinity).background(Sprout.goldWash, in: RoundedRectangle(cornerRadius: 20))
         case "picnic": NativeIllustration(name: "bear").frame(height: 130)
         default:
-            if let display = round.display, !display.isEmpty { Text(display).font(.system(size: display.count <= 5 ? 48 : 25, weight: .semibold, design: .rounded)).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity).background(game.subject.wash, in: RoundedRectangle(cornerRadius: 20)) }
+            if let display = round.display, !display.isEmpty {
+                Text(display)
+                    .font(.system(size: display.count <= 5 ? 48 : 25, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity)
+                    .background(game.subject.wash, in: RoundedRectangle(cornerRadius: 20))
+                    .accessibilityIdentifier("activityDisplay")
+            }
         }
         if game.id == "pinyin-tones", let symbol = toneSymbol { MemorySceneView(subject: .pinyin, symbol: symbol) }
         if let visual = round.visualText, !visual.isEmpty { Text(visual).font(.system(size: 22)).multilineTextAlignment(.center).lineSpacing(10).padding(20).frame(maxWidth: .infinity).background(game.subject.wash.opacity(0.6), in: RoundedRectangle(cornerRadius: 18)) }

@@ -113,6 +113,37 @@ final class AppUITests: XCTestCase {
         tap(app.buttons["完成"], app: app)
     }
 
+    @MainActor func testBrowsePinyinWithoutChangingProgress() {
+        let app = XCUIApplication()
+        launch(app)
+        let home = app.buttons["continueLearning"].label
+        let pinyin = app.buttons["continue-pinyin"].label
+        navigate("pinyin", app: app)
+        let lesson = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "第13课，")).firstMatch
+        reveal(lesson, app: app)
+        let original = lesson.label
+        tap(lesson, app: app)
+        assertOpenLesson("拼音第 13 课", app: app)
+        XCTAssertTrue(app.buttons["an"].isSelected)
+        let next = app.buttons.matching(NSPredicate(format: "label IN %@", ["下一课", "下一个 →", "继续学习 · 拼音第 14 课"])).firstMatch
+        tap(next, app: app)
+        assertOpenLesson("拼音第 14 课", app: app)
+        XCTAssertTrue(app.buttons["ang"].isSelected)
+        XCTAssertFalse(app.buttons["下一课"].exists)
+        let previous = app.buttons.matching(NSPredicate(format: "label IN %@", ["上一课", "← 上一个", "继续学习 · 拼音第 13 课"])).firstMatch
+        tap(previous, app: app)
+        assertOpenLesson("拼音第 13 课", app: app)
+        XCTAssertTrue(app.buttons["an"].isSelected)
+        let learned = original.contains("已学过")
+        XCTAssertEqual(app.buttons["完成这一课 ✓"].exists, !learned)
+        tap(app.buttons[learned ? "完成" : "关闭"], app: app)
+        reveal(lesson, app: app)
+        XCTAssertEqual(lesson.label, original)
+        navigate("home", app: app)
+        XCTAssertEqual(app.buttons["continueLearning"].label, home)
+        XCTAssertEqual(app.buttons["continue-pinyin"].label, pinyin)
+    }
+
     @MainActor func testPinyinAlphabetAndCombinedGameFilters() {
         let app = XCUIApplication()
         launch(app)
@@ -166,6 +197,64 @@ final class AppUITests: XCTestCase {
         capture("game-filters", app: app)
     }
 
+    @MainActor private func openLastGame(_ game: XCUIElement, app: XCUIApplication) {
+        for _ in 0..<8 {
+            if game.exists && game.isHittable { break }
+            app.swipeUp(velocity: .fast)
+        }
+        XCTAssertTrue(game.exists && game.isHittable, game.debugDescription)
+        game.tap()
+    }
+
+    @MainActor func testNumberLessonCanReachLastGameAndReturn() throws {
+        let app = XCUIApplication()
+        launch(app)
+        navigate("numbers", app: app)
+        tap(app.buttons["lesson10"], app: app)
+        tap(app.buttons["和数字一起玩 →"], app: app)
+        XCTAssertTrue(app.navigationBars["数字游戏"].waitForExistence(timeout: 5))
+        let cards = app.buttons.matching(identifier: "game-numbers-count")
+        let firstGame = try XCTUnwrap(cards.allElementsBoundByIndex.first { $0.isHittable })
+        let start = firstGame.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = start.withOffset(CGVector(dx: 0, dy: -180))
+        start.press(forDuration: 0.28, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.12)
+        XCTAssertTrue(app.navigationBars["数字游戏"].isHittable)
+        XCTAssertFalse(app.staticTexts["activityPrompt"].exists)
+        let lastGame = app.buttons["game-numbers-equal-share"]
+        openLastGame(lastGame, app: app)
+        XCTAssertTrue(app.navigationBars["小猫平分鱼"].waitForExistence(timeout: 5))
+        tap(app.buttons["关闭"], app: app)
+        XCTAssertTrue(lastGame.isHittable)
+        tap(app.navigationBars["数字游戏"].buttons.firstMatch, app: app)
+        assertOpenLesson("数字 10", app: app)
+    }
+
+    @MainActor func testAlphabetLessonCanReachLastGameAndResumeLearning() {
+        let app = XCUIApplication()
+        launch(app)
+        navigate("alphabet", app: app)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "S – Z，")).firstMatch, app: app)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "字母 Z，小写 z，")).firstMatch, app: app)
+        tap(app.buttons["和字母一起玩 →"], app: app)
+        openLastGame(app.buttons["game-alphabet-alphabet-word-count"], app: app)
+        XCTAssertTrue(app.navigationBars["字母积木数数"].waitForExistence(timeout: 5))
+        for _ in 1...5 {
+            let word = app.staticTexts["activityDisplay"]
+            XCTAssertTrue(word.waitForExistence(timeout: 5))
+            for _ in word.label { tap(app.buttons["增加一个"], app: app) }
+            tap(app.buttons["装好啦"], app: app)
+            tap(app.buttons["nextRound"], app: app)
+        }
+        let action = app.buttons["gameContinueLearning"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        let label = action.label
+        tap(action, app: app)
+        assertOpenLesson(label, app: app)
+        finishPinyinIfNeeded(app)
+        tap(app.buttons["lessonHome"], app: app)
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testFeaturedGameContinuesInItsSubject() throws {
         let app = XCUIApplication()
         launch(app)
@@ -176,7 +265,7 @@ final class AppUITests: XCTestCase {
         let expected = (unfinished == nil ? "复习 · " : "继续学习 · ") + title
         tap(app.buttons["game-alphabet-match"], app: app)
         for _ in 1...5 {
-            let display = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[A-Z]$")).firstMatch
+            let display = app.staticTexts["activityDisplay"]
             XCTAssertTrue(display.waitForExistence(timeout: 5))
             tap(app.buttons["answer\(display.label.lowercased())"], app: app)
             tap(app.buttons["nextRound"], app: app)

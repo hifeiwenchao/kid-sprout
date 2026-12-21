@@ -274,8 +274,10 @@ private struct NumberLessonView: View {
                     Button("找一找空书架 →") { launch(game) }.buttonStyle(.bordered).tint(Sprout.green).frame(minHeight: 44)
                 }
                 if value == 10 {
-                    NavigationLink("和数字一起玩 →") { GameLibraryView(subject: .numbers) }
-                        .buttonStyle(.bordered).frame(minHeight: 44)
+                    NavigationLink("和数字一起玩 →") {
+                        Page { GameLibraryView(subject: .numbers) }
+                            .navigationTitle("数字游戏")
+                    }.buttonStyle(.bordered).frame(minHeight: 44)
                 }
                 LessonActions(current: .number(value),
                               previous: value > 0 ? .number(value - 1) : nil,
@@ -503,10 +505,15 @@ private struct PinyinLessonView: View {
                     model.markLearned(.pinyin(lesson))
                     model.speak("真棒，收下一片拼音小叶子！")
                 }.buttonStyle(BigButton(color: Sprout.purple))
-                if let previous {
-                    Button("上一课") { navigation.open(previous) }
-                        .buttonStyle(.bordered).tint(Sprout.purple).frame(minHeight: 44)
-                }
+                HStack {
+                    if let previous {
+                        Button("上一课") { navigation.open(previous) }.frame(minHeight: 44)
+                    }
+                    Spacer()
+                    if let next {
+                        Button("下一课") { navigation.open(next) }.frame(minHeight: 44)
+                    }
+                }.buttonStyle(.bordered).tint(Sprout.purple)
             }
         }
         .onAppear {
@@ -683,8 +690,10 @@ private struct AlphabetLessonView: View {
             CoursePractice(title: "记忆小剧场 · 看图记字母") { MemorySceneView(subject: .alphabet, symbol: letter.uppercase + letter.lowercase) }
             CoursePractice(title: "小手写一写 · 大小写一起练") { LessonTracingView(group: "alphabet", symbol: letter.uppercase + letter.lowercase) }
             if index == letters.count - 1 {
-                NavigationLink("和字母一起玩 →") { GameLibraryView(subject: .alphabet) }
-                    .buttonStyle(.bordered).frame(minHeight: 44)
+                NavigationLink("和字母一起玩 →") {
+                    Page { GameLibraryView(subject: .alphabet) }
+                        .navigationTitle("字母游戏")
+                }.buttonStyle(.bordered).frame(minHeight: 44)
             }
             LessonActions(current: .letter(letter),
                           previous: index > 0 ? .letter(letters[index - 1]) : nil,
