@@ -58,8 +58,9 @@ struct KidSproutApp: App {
 
 @MainActor final class AppModel: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published var progress: LearningProgress { didSet { repository.save(progress) } }
-    @Published var activeGame: NativeGame?
-    @Published var resumeSubject: NativeSubject?
+    @Published private(set) var lastSubject = UserDefaults.standard.string(forKey: "sprout-last-learning-subject")
+        .flatMap(NativeSubject.init(rawValue:))
+    var learningPath: LearningPath? { curriculum.map { LearningPath(curriculum: $0, progress: progress) } }
     @Published private(set) var recentGameIDs: [String] = []
     @Published private(set) var speechIssue: String?
     let curriculum: Curriculum?
@@ -114,12 +115,27 @@ struct KidSproutApp: App {
             completion?()
         }
     }
-    func select(_ value: Int) { progress.lastNumber = value }
-    func markLearned(_ value: Int) { progress.learnedNumbers.insert(value) }
-    func markPinyin(_ id: String) { progress.learnedPinyin.insert(id); progress.lastPinyin = id }
-    func markLetter(_ id: String) { progress.learnedLetters.insert(id); progress.lastLetter = id }
+    func markLearned(_ lesson: Lesson) {
+        var updated = progress
+        let newlyLearned: Bool
+        switch lesson {
+        case .number(let value):
+            updated.lastNumber = value
+            newlyLearned = updated.learnedNumbers.insert(value).inserted
+        case .pinyin(let item):
+            updated.lastPinyin = item.id
+            newlyLearned = updated.learnedPinyin.insert(item.id).inserted
+        case .letter(let letter):
+            updated.lastLetter = letter.id
+            newlyLearned = updated.learnedLetters.insert(letter.id).inserted
+        }
+        if updated != progress { progress = updated }
+        if newlyLearned, lastSubject != lesson.subject {
+            lastSubject = lesson.subject
+            UserDefaults.standard.set(lesson.subject.rawValue, forKey: "sprout-last-learning-subject")
+        }
+    }
     func reward() { progress.stars += 1; progress.gamesCompleted += 1 }
-    func play(_ game: NativeGame) { stopSpeaking(); activeGame = game }
     func recordGameVisit(_ game: NativeGame) {
         recentGameIDs = RecentActivityHistory.recording(game.id, in: recentGameIDs, allowedIDs: activities?.games.map(\.id) ?? [])
         UserDefaults.standard.set(recentGameIDs, forKey: "sprout-recent-games-v1")
@@ -160,10 +176,36 @@ enum Area: String, CaseIterable, Identifiable {
     var subject: NativeSubject? { NativeSubject(rawValue: rawValue) }
 }
 
+@MainActor final class LearningNavigation: ObservableObject {
+    struct Presentation: Identifiable {
+        enum Content { case lesson(Lesson), tone(PinyinTone) }
+        let id = UUID()
+        let content: Content
+    }
+
+    @Published var area: Area = .home
+    @Published var presentation: Presentation?
+
+    func open(_ lesson: Lesson) {
+        switch lesson {
+        case .number: area = .numbers
+        case .pinyin: area = .pinyin
+        case .letter: area = .alphabet
+        }
+        presentation = Presentation(content: .lesson(lesson))
+    }
+
+    func goHome() {
+        presentation = nil
+        area = .home
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("sprout-appearance") private var appearance: AppAppearance = .system
-    @State private var area: Area = .home
+    @StateObject private var navigation = LearningNavigation()
+    private var area: Area { navigation.area }
     @State private var showAuthor = false
     @State private var showParents = false
     @State private var showReportChoice = Telemetry.shared.needsInitialChoice
@@ -192,10 +234,14 @@ struct RootView: View {
         .sheet(isPresented: $showReportChoice) {
             FirstReportChoice().interactiveDismissDisabled()
         }
-        .sheet(item: $model.activeGame, onDismiss: { model.stopSpeaking() }) { GamePlayerView(game: $0).environmentObject(model) }
+        .sheet(isPresented: Binding(
+            get: { navigation.presentation != nil },
+            set: { if !$0 { navigation.presentation = nil } }
+        ), onDismiss: { model.stopSpeaking() }) { PresentedCourse() }
         .sheet(isPresented: $showAuthor) { AuthorView().environmentObject(model) }
         .sheet(isPresented: $showParents) { NavigationStack { ParentsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showParents = false } } } }.frame(idealWidth: 650, idealHeight: 750) }
         .sheet(isPresented: $showAchievements) { GrowthRecordView().environmentObject(model) }
+        .environmentObject(navigation)
     }
     private var sidebar: some View {
         ScrollView {
@@ -206,9 +252,12 @@ struct RootView: View {
             }.padding(.vertical, 16)
             Text("学习地图 / LET’S EXPLORE").font(.system(size: 9, weight: .medium)).foregroundStyle(Sprout.muted).padding(.top, 14)
             ForEach(Area.learning) { destination in
-                Button { area = destination } label: {
+                Button { navigation.area = destination } label: {
                     HStack(spacing: 12) {
-                        if let subject = destination.subject { Text(subject.monogram).font(.system(size: 20, weight: .bold, design: .rounded)).frame(width: 28).foregroundStyle(subject.accent) }
+                        if let subject = destination.subject {
+                            Text(subject.monogram).font(.system(size: 20, weight: .bold, design: .rounded))
+                                .lineLimit(1).minimumScaleFactor(0.65).frame(width: 28).foregroundStyle(subject.accent)
+                        }
                         else { Image(systemName: destination.symbol).font(.system(size: 19)).frame(width: 28) }
                         Text(destination.title).font(.subheadline.weight(area == destination ? .semibold : .regular)); Spacer(minLength: 0)
                         if area == destination { Circle().fill(Sprout.green).frame(width: 5, height: 5) }
@@ -248,7 +297,7 @@ struct RootView: View {
     }
     private var bottomNavigation: some View {
         HStack(spacing: 0) { ForEach(Area.learning) { destination in
-            Button { area = destination } label: {
+            Button { navigation.area = destination } label: {
                 VStack(spacing: 5) { Image(systemName: destination.symbol).font(.system(size: 19)); Text(destination.shortTitle).font(.caption2) }
                     .frame(maxWidth: .infinity, minHeight: 56).background(area == destination ? Sprout.mint : .clear, in: RoundedRectangle(cornerRadius: 11))
             }.buttonStyle(SproutCardButton()).foregroundStyle(area == destination ? Sprout.green : Sprout.muted).accessibilityLabel(destination.title).accessibilityIdentifier("nav-\(destination.rawValue)").accessibilityAddTraits(area == destination ? .isSelected : [])
@@ -256,7 +305,7 @@ struct RootView: View {
     }
     @ViewBuilder private var content: some View {
         switch area {
-        case .home: ExploreView { area = $0 }
+        case .home: ExploreView()
         case .numbers: NumbersView()
         case .pinyin: PinyinView()
         case .alphabet: AlphabetView()
@@ -269,7 +318,7 @@ struct RootView: View {
 
 struct ExploreView: View {
     @EnvironmentObject private var model: AppModel
-    let navigate: (Area) -> Void
+    @EnvironmentObject private var navigation: LearningNavigation
     var body: some View {
         Page {
             SectionHeader(eyebrow: "HELLO, LITTLE EXPLORER", title: "嗨，小小探险家 ☀", detail: "今天的小发现，会长成明天的大本领。")
@@ -280,7 +329,7 @@ struct ExploreView: View {
             }.padding(26).background(Sprout.yellow, in: RoundedRectangle(cornerRadius: 25))
             SectionHeader(eyebrow: "PICK A LITTLE ADVENTURE", title: "今天，想去哪里玩？", detail: "三片小天地，慢慢探索就好")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) { ForEach(NativeSubject.allCases) { subject in subjectCard(subject) } }
-            Button { navigate(.drawing) } label: {
+            Button { navigation.area = .drawing } label: {
                 HStack(spacing: 18) { Image(systemName: "pencil.and.scribble").font(.system(size: 35)); VStack(alignment: .leading, spacing: 6) { Text("小小画板").font(.title3.bold()); Text("让想象力，跟着小手自由生长。").font(.caption) }; Spacer(); Image(systemName: "arrow.right") }.padding(23).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 19))
             }.buttonStyle(.plain).foregroundStyle(Sprout.green)
             featured
@@ -292,14 +341,13 @@ struct ExploreView: View {
             Text("✦ 好奇的小脑袋，欢迎来到").font(.caption).foregroundStyle(Sprout.gold)
             Text("小小的你，\n有大大的探索力。").font(.system(size: 34, weight: .bold, design: .rounded)).fixedSize(horizontal: false, vertical: true)
             Text("认数字、学拼音、读字母。\n把每一个「我会啦」，装进成长的小口袋。").font(.subheadline).lineSpacing(6)
-            Button { navigate(.numbers) } label: { Label("开始今天的探索", systemImage: "arrow.right").padding(.horizontal, 18).frame(minHeight: 48).background(Sprout.green, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(Sprout.background) }.buttonStyle(SproutCardButton()).accessibilityIdentifier("continueLearning")
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
     private var heroArt: some View {
         ZStack(alignment: .topTrailing) { NativeIllustration(name: "number_garden"); Text("A a").font(.system(size: 56, weight: .bold, design: .rounded)).foregroundStyle(Sprout.gold).rotationEffect(.degrees(8)).offset(y: -10); Text("ā").font(.system(size: 60, weight: .medium, design: .serif)).foregroundStyle(Sprout.purple).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing) }.accessibilityHidden(true)
     }
     private func subjectCard(_ subject: NativeSubject) -> some View {
-        Button { navigate(Area(rawValue: subject.rawValue)!) } label: {
+        Button { navigation.area = Area(rawValue: subject.rawValue)! } label: {
             VStack(alignment: .leading, spacing: 13) {
                 HStack { Text(subject == .numbers ? "01 / 数字启蒙" : subject == .pinyin ? "02 / 中文启蒙" : "03 / 英语启蒙").font(.caption); Spacer(); Image(systemName: "arrow.up.right") }
                 Text(subject == .numbers ? "1 2 3" : subject == .pinyin ? "a o e" : "A a").font(.system(size: 57, weight: .bold, design: subject == .pinyin ? .serif : .rounded)).frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -311,29 +359,47 @@ struct ExploreView: View {
             }.padding(21).background(subject.wash, in: RoundedRectangle(cornerRadius: 21)).overlay(RoundedRectangle(cornerRadius: 21).stroke(subject.accent.opacity(0.18)))
         }.buttonStyle(SproutCardButton()).foregroundStyle(subject.accent)
     }
-    private var continuing: some View {
-        Panel {
-            SectionHeader(title: "继续学习", detail: "从上次的小发现，接着出发。")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 12) {
-            ForEach(NativeSubject.allCases) { subject in Button { model.resumeSubject = subject; navigate(Area(rawValue: subject.rawValue)!) } label: {
-                HStack(spacing: 13) { Text(subject.monogram).font(.title3.bold()).frame(width: 44, height: 46).background(subject.wash, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(subject.accent); VStack(alignment: .leading, spacing: 5) { Text(subject.title).font(.subheadline.bold()); Text(continueLabel(subject)).font(.caption).foregroundStyle(Sprout.muted) }; Spacer(); Image(systemName: "arrow.right").foregroundStyle(Sprout.muted) }.frame(minHeight: 60)
-            }.buttonStyle(SproutCardButton()) }
+    @ViewBuilder private var continuing: some View {
+        if let path = model.learningPath, let recommended = path.homeRecommendation(lastSubject: model.lastSubject) {
+            Panel {
+                Button(recommended.actionLabel) { navigation.open(recommended.lesson) }
+                    .buttonStyle(BigButton()).accessibilityIdentifier("continueLearning")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 12) {
+                    ForEach(path.steps, id: \.lesson.subject) { step in
+                        let subject = step.lesson.subject
+                        Button { navigation.open(step.lesson) } label: {
+                            HStack(spacing: 13) {
+                                Text(subject.monogram).font(.title3.bold()).frame(width: 44, height: 46)
+                                    .background(subject.wash, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(subject.accent)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(subject.title).font(.subheadline.bold())
+                                    Text(continueLabel(step)).font(.caption).foregroundStyle(Sprout.muted)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.right").foregroundStyle(Sprout.muted)
+                            }.frame(minHeight: 60)
+                        }.buttonStyle(SproutCardButton())
+                            .accessibilityLabel("\(subject.title)，\(step.actionLabel)")
+                            .accessibilityIdentifier("continue-\(subject.rawValue)")
+                    }
+                }
             }
         }
     }
     private var featured: some View {
         VStack(alignment: .leading, spacing: 15) {
-            HStack { SectionHeader(eyebrow: "LEARN THROUGH PLAY", title: "玩一会，也学一点"); Spacer(); Button("全部游戏 →") { navigate(.games) }.buttonStyle(.plain).font(.caption).foregroundStyle(Sprout.green) }
+            HStack { SectionHeader(eyebrow: "LEARN THROUGH PLAY", title: "玩一会，也学一点"); Spacer(); Button("全部游戏 →") { navigation.area = .games }.buttonStyle(.plain).font(.caption).foregroundStyle(Sprout.green) }
             if let games = model.activities?.games { ForEach(["numbers-count", "pinyin-listen", "alphabet-match"], id: \.self) { id in if let game = games.first(where: { $0.id == id }) { GameCard(game: game, compact: true) } } }
         }
     }
     private func learned(_ subject: NativeSubject) -> Int { switch subject { case .numbers: model.progress.learnedNumbers.count; case .pinyin: model.progress.learnedPinyin.count; case .alphabet: model.progress.learnedLetters.count } }
     private func total(_ subject: NativeSubject) -> Int { subject == .numbers ? 11 : subject == .pinyin ? 14 : 26 }
-    private func continueLabel(_ subject: NativeSubject) -> String {
-        switch subject {
-        case .numbers: if let next = (0...10).first(where: { !model.progress.learnedNumbers.contains($0) }) { return "下一位朋友：数字 \(next)" }; return "11 个数字都认识啦，再复习一下吧"
-        case .pinyin: if let next = model.curriculum?.pinyin.lessons.first(where: { !model.progress.learnedPinyin.contains($0.id) }) { return "继续学习第 \(next.number) 课" }; return "14 课都完成啦，再复习一下吧"
-        case .alphabet: if let next = model.curriculum?.alphabet.letters.first(where: { !model.progress.learnedLetters.contains($0.id) }) { return "下一位朋友：字母 \(next.id)" }; return "A–Z 都认识啦，再复习一下吧"
+    private func continueLabel(_ step: LearningStep) -> String {
+        let prefix = step.mode == .review ? "复习 · " : ""
+        switch step.lesson {
+        case .number: return prefix + step.lesson.title
+        case .pinyin(let lesson): return prefix + "第 \(lesson.number) 课  \(lesson.title)"
+        case .letter(let letter): return prefix + "\(letter.uppercase)\(letter.lowercase)  \(letter.word)"
         }
     }
 }

@@ -14,6 +14,58 @@ final class ActivityTests: XCTestCase {
         return try Data(contentsOf: root.appendingPathComponent("shared/\(name).json"))
     }
 
+    func testLearningPathStartsAtZeroAndResumesAnOlderRecordWithoutASubject() throws {
+        let curriculum = try Curriculum.decode(data("curriculum"))
+        let start = LearningPath(curriculum: curriculum, progress: LearningProgress())
+        XCTAssertEqual(start.steps.map { $0.lesson.subject }, [.numbers, .pinyin, .alphabet])
+        XCTAssertEqual(start.recommendation()?.lesson, .number(0))
+        XCTAssertEqual(start.recommendation()?.actionLabel, "开始学习 · 数字 0")
+        XCTAssertEqual(start.homeRecommendation(lastSubject: .alphabet)?.lesson, .number(0))
+        XCTAssertEqual(start.recommendation(preferring: .alphabet)?.lesson, .letter(curriculum.alphabet.letters[0]))
+
+        let legacy = Data(#"{"version":1,"learnedPinyin":["lesson-1","lesson-3"]}"#.utf8)
+        let progress = try JSONDecoder().decode(LearningProgress.self, from: legacy)
+        let path = LearningPath(curriculum: curriculum, progress: progress)
+        XCTAssertEqual(path.homeRecommendation(lastSubject: .numbers)?.lesson, .pinyin(curriculum.pinyin.lessons[1]))
+        XCTAssertEqual(path.recommendation()?.actionLabel, "继续学习 · 拼音第 2 课")
+    }
+
+    func testLearningPathFillsGapsAndOffersRealReviewAfterAllSubjects() throws {
+        let curriculum = try Curriculum.decode(data("curriculum"))
+        var progress = LearningProgress()
+        progress.learnedNumbers = [0, 2, 10]
+        progress.learnedLetters = ["A", "C", "Z"]
+        var path = LearningPath(curriculum: curriculum, progress: progress)
+        XCTAssertEqual(path.recommendation()?.lesson, .number(1))
+        XCTAssertEqual(path.homeRecommendation(lastSubject: .alphabet)?.lesson, .letter(curriculum.alphabet.letters[1]))
+        XCTAssertEqual(path.recommendation(preferring: .alphabet)?.lesson, .letter(curriculum.alphabet.letters[1]))
+        XCTAssertEqual(path.recommendation(preferring: .pinyin)?.lesson, .pinyin(curriculum.pinyin.lessons[0]))
+
+        progress.learnedNumbers = Set(0...10)
+        path = LearningPath(curriculum: curriculum, progress: progress)
+        XCTAssertEqual(path.steps.first?.actionLabel, "复习 · 数字 0")
+        XCTAssertEqual(path.recommendation(preferring: .numbers)?.lesson, .pinyin(curriculum.pinyin.lessons[0]))
+        progress.learnedPinyin = Set(curriculum.pinyin.lessons.map(\.id))
+        path = LearningPath(curriculum: curriculum, progress: progress)
+        XCTAssertEqual(path.recommendation(preferring: .pinyin)?.lesson, .letter(curriculum.alphabet.letters[1]))
+
+        progress.learnedLetters = Set(curriculum.alphabet.letters.map(\.id))
+        path = LearningPath(curriculum: curriculum, progress: progress)
+        XCTAssertTrue(path.steps.allSatisfy { $0.mode == .review })
+        XCTAssertEqual(path.homeRecommendation(lastSubject: .pinyin)?.actionLabel, "复习 · 拼音第 1 课")
+        XCTAssertEqual(path.recommendation()?.lesson, .number(0))
+        XCTAssertEqual(path.recommendation(preferring: .alphabet)?.actionLabel, "复习 · 字母 A")
+        XCTAssertEqual(path.recommendation(preferring: .pinyin)?.lesson, .pinyin(curriculum.pinyin.lessons[0]))
+    }
+
+    func testLearningPathIgnoresMissingSubjectsInNumbersOnlyCurriculum() throws {
+        let numbers = (0...10).map { #"{"value":\#($0),"name":"数字"}"# }.joined(separator: ",")
+        let curriculum = try Curriculum.decode(Data(#"{"schemaVersion":1,"brand":"萌呀","numbers":[\#(numbers)]}"#.utf8))
+        let path = LearningPath(curriculum: curriculum, progress: LearningProgress())
+        XCTAssertEqual(path.steps.count, 1)
+        XCTAssertEqual(path.recommendation(preferring: .pinyin)?.lesson, .number(0))
+    }
+
     func testFullCurriculumAndActivityBundlesDecodeAndValidate() throws {
         let curriculum = try Curriculum.decode(data("curriculum"))
         XCTAssertEqual(curriculum.pinyin.lessons.count, 14)

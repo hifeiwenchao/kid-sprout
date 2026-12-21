@@ -94,7 +94,9 @@ struct Page<Content: View>: View {
                 VStack(alignment: .leading, spacing: 26) { content }
                     .padding(geometry.size.width < 500 || typeSize.isAccessibilitySize ? 18 : 28)
                     .frame(maxWidth: 1400).frame(maxWidth: .infinity)
-            }.background(Sprout.background).foregroundStyle(Sprout.ink)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .background(Sprout.background).foregroundStyle(Sprout.ink)
         }
     }
 }

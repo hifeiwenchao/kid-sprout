@@ -45,10 +45,10 @@ class AppState(application:Application):AndroidViewModel(application) {
     var page:Page
         get()=currentPage
         set(value){if(currentPage!=value){stopSpeech();lessonDialog=null};currentPage=value}
-    var lessonDialog by mutableStateOf<String?>(null)
-    var selectedNumber by mutableIntStateOf(progress.lastNumber);private set
-    var selectedPinyin by mutableStateOf("a");private set
-    var selectedLetter by mutableStateOf(progress.lastLetter);private set
+    var lessonDialog by mutableStateOf<Lesson?>(null)
+        private set
+    var lastSubject by mutableStateOf(prefs.getString("last-learning-subject", null))
+        private set
     var selectedGame by mutableStateOf<NativeGame?>(null);private set
     var session by mutableStateOf<ActivitySession?>(null);private set
     var gameRevision by mutableIntStateOf(0);private set
@@ -65,6 +65,7 @@ class AppState(application:Application):AndroidViewModel(application) {
     @Volatile private var audioGeneration=0
     private var drumCompletion:((Boolean)->Unit)?=null
     val curriculum=Curriculum.decode(application.assets.open("curriculum.json").bufferedReader().use{it.readText()})
+    val learningPath by derivedStateOf { LearningPath(curriculum, progress) }
     val activities=ActivityLibrary.decode(application.assets.open("activities.json").bufferedReader().use{it.readText()})
     private val allowedGameIds=activities.games.map{it.id}.toSet()
     var recentGameIds by mutableStateOf(RecentGames.restore(prefs.getString("recent-games",null),allowedGameIds));private set
@@ -76,7 +77,6 @@ class AppState(application:Application):AndroidViewModel(application) {
     private val savedDrawing = draftRecovery.getOrDefault(DrawingDocument())
     val drawing=DrawingHistory(savedDrawing.strokes,savedDrawing.template,savedDrawing.paperWidth,savedDrawing.paperHeight)
     init {
-        selectedPinyin=curriculum.pinyin.lessons.find{it.id==progress.lastPinyin}?.symbols?.first()?:"a"
         progress=progress.copy(visitDates=progress.visitDates+LocalDate.now().toString());saveProgress()
         if (needsDraftBackup) {
             drawingStatus = "草稿暂时无法读取，已打开空白画纸。保存新画前会备份原稿。"
@@ -93,13 +93,46 @@ class AppState(application:Application):AndroidViewModel(application) {
             })
         }
     }
-    private fun saveProgress(){prefs.edit{putString("progress",ProgressCodec.encode(progress))}}
-    fun selectNumber(value:Int){if(value !in 0..10)return;stopSpeech();selectedNumber=value;progress=progress.copy(lastNumber=value);saveProgress()}
-    fun selectPinyin(value:String){if(curriculum.pinyin.items.none{it.symbol==value})return;stopSpeech();selectedPinyin=value;progress=progress.copy(lastPinyin=curriculum.pinyin.lessons.first{value in it.symbols}.id);saveProgress()}
-    fun selectLetter(value:String){if(curriculum.alphabet.letters.none{it.id==value})return;stopSpeech();selectedLetter=value;progress=progress.copy(lastLetter=value);saveProgress()}
-    fun markLearned(){progress=progress.copy(learned=progress.learned+selectedNumber);saveProgress()}
-    fun markPinyin(lessonId:String){if(curriculum.pinyin.lessons.none{it.id==lessonId})return;progress=progress.copy(learnedPinyin=progress.learnedPinyin+lessonId);saveProgress()}
-    fun markLetter(){progress=progress.copy(learnedLetters=progress.learnedLetters+selectedLetter);saveProgress()}
+    private fun saveProgress() {
+        prefs.edit {
+            putString("progress", ProgressCodec.encode(progress))
+            putString("last-learning-subject", lastSubject)
+        }
+    }
+
+    fun openLesson(lesson: Lesson) {
+        val destination = when (lesson) {
+            is Lesson.Number -> Page.NUMBERS
+            is Lesson.Pinyin -> Page.PINYIN
+            is Lesson.Letter -> Page.ALPHABET
+        }
+        if (session?.completed == true) leaveGame()
+        if (destination == page) stopSpeech() else page = destination
+        lessonDialog = lesson
+        progress = when (lesson) {
+            is Lesson.Number -> progress.copy(lastNumber = lesson.value)
+            is Lesson.Pinyin -> progress.copy(lastPinyin = lesson.lesson.id)
+            is Lesson.Letter -> progress.copy(lastLetter = lesson.letter.id)
+        }
+        saveProgress()
+    }
+
+    fun closeLesson() {
+        stopSpeech()
+        lessonDialog = null
+    }
+
+    fun finishLesson(lesson: Lesson) {
+        if (lesson != lessonDialog) return
+        progress = when (lesson) {
+            is Lesson.Number -> progress.copy(learned = progress.learned + lesson.value)
+            is Lesson.Pinyin -> progress.copy(learnedPinyin = progress.learnedPinyin + lesson.lesson.id)
+            is Lesson.Letter -> progress.copy(learnedLetters = progress.learnedLetters + lesson.letter.id)
+        }
+        lastSubject = lesson.subject
+        saveProgress()
+    }
+
     fun setSpeech(enabled:Boolean){progress=progress.copy(speech=enabled);saveProgress();if(!enabled)stopSpeech()}
     private fun finishSpeech(id:String?){id?.let{speechCompletions.remove(it)}?.let{callback->main.post{callback()}}}
     fun say(text:String,language:String="zh-CN",onFinished:(()->Unit)?=null):Boolean {
@@ -147,8 +180,20 @@ class AppState(application:Application):AndroidViewModel(application) {
         stopSpeech();selectedGame=game;session=ActivitySession(game.sets.random());gameRevision++;page=Page.GAMES
     }
     fun submit(values:List<String>):Boolean {val ok=session?.submit(values)==true;gameRevision++;return ok}
-    fun completeInteraction(){session?.completeInteraction();gameRevision++}
-    fun nextRound(){val s=session?:return;if(s.advance() && s.claimReward()){progress=progress.copy(stars=(progress.stars+1).coerceAtMost(1_000_000));saveProgress()};gameRevision++}
+    fun completeInteraction() {
+        val current = session ?: return
+        if (!current.completeInteraction()) return
+        if (current.current.mode == "trace") nextRound() else gameRevision++
+    }
+    fun nextRound() {
+        val current = session ?: return
+        if (!current.advance()) return
+        if (current.claimReward()) {
+            progress = progress.copy(stars = (progress.stars + 1).coerceAtMost(1_000_000))
+            saveProgress()
+        }
+        gameRevision++
+    }
     fun leaveGame(){stopSpeech();session=null;selectedGame=null;gameRevision++}
     fun addStroke(stroke:InkStroke){
         if(!drawing.canAdd){drawingStatus="画纸笔数已满，已有画作已保留";message="请家长先保存画作，或撤销、清空后继续画。";return}

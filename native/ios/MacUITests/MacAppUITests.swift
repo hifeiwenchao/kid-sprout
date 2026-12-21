@@ -23,6 +23,7 @@ final class MacAppUITests: XCTestCase {
         click(app.buttons["fruit0"])
         click(app.buttons["fruit2"])
         XCTAssertEqual(text(app.staticTexts["countFeedback"]), "已经数过 2 颗草莓")
+        expandPractice("记忆小剧场 · 看图记一记")
         XCTAssertTrue(app.buttons["重播3记忆动画"].exists)
         capture("mac-numbers")
         click(app.buttons["完成"])
@@ -44,11 +45,15 @@ final class MacAppUITests: XCTestCase {
         let firstLesson = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "第1课，")).firstMatch
         click(firstLesson)
         XCTAssertTrue(app.buttons["a"].waitForExistence(timeout: 5))
+        expandPractice("记忆小剧场 · 看口型记拼音")
         XCTAssertTrue(app.buttons["重播a记忆动画"].exists)
         click(app.buttons["o"])
         XCTAssertTrue(app.buttons["重播o记忆动画"].exists)
-        click(app.buttons["完成这一课 ✓"])
+        let finish = app.buttons["完成这一课 ✓"]
+        if finish.exists { click(finish) }
         XCTAssertTrue(text(app.staticTexts["pinyinLessonFeedback"]).contains("第1课的小叶子收好啦"))
+        XCTAssertTrue(app.buttons["lessonHome"].exists)
+        XCTAssertTrue(app.buttons["lessonReview"].exists)
         capture("mac-pinyin")
         click(app.buttons["完成"])
         reveal(firstLesson)
@@ -56,9 +61,11 @@ final class MacAppUITests: XCTestCase {
         navigate("alphabet")
         let letterA = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "字母 A，小写 a，")).firstMatch
         click(letterA)
+        expandPractice("记忆小剧场 · 看图记字母")
         XCTAssertTrue(app.buttons["重播Aa记忆动画"].waitForExistence(timeout: 5))
         click(app.buttons["听字母名 A"])
         click(app.buttons["听英文单词 Apple"])
+        expandPractice("小手写一写 · 大小写一起练")
         reveal(app.buttons["我练好啦 ✓"])
         XCTAssertTrue(app.buttons["我练好啦 ✓"].exists)
         capture("mac-alphabet")
@@ -108,6 +115,7 @@ final class MacAppUITests: XCTestCase {
             click(app.buttons["nextRound"])
         }
         XCTAssertTrue(app.buttons["再玩一局"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["gameContinueLearning"].exists)
         capture("mac-game-complete")
         click(app.buttons["再玩一局"])
         reveal(app.staticTexts["第 1 / 5 关"])
@@ -288,6 +296,10 @@ final class MacAppUITests: XCTestCase {
 
     private func text(_ element: XCUIElement) -> String { (element.value as? String) ?? element.label }
     private func navigate(_ area: String) { click(app.buttons["nav-\(area)"]) }
+    private func expandPractice(_ title: String) {
+        let triangle = app.disclosureTriangles[title]
+        click(triangle.exists ? triangle : app.buttons[title])
+    }
     private func openGame(_ id: String, search: String) {
         navigate("games")
         setGameSearch(search)

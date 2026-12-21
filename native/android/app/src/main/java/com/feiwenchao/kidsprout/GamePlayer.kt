@@ -4,6 +4,7 @@ package com.feiwenchao.kidsprout
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,22 +19,65 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 @Composable fun GamePlayer(vm:AppState){
-    val session=vm.session?:return;val game=vm.selectedGame?:return
+    val session = vm.session ?: return
+    val game = vm.selectedGame ?: return
     @Suppress("UNUSED_VARIABLE")val revision=vm.gameRevision
-    val round=session.current;val solved=session.solved
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){
-        item{Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={vm.leaveGame()}){Text("‹ 返回游戏")};Spacer(Modifier.weight(1f));Text("${subjectNames[game.subject]}",style=MaterialTheme.typography.labelLarge)}}
-        item{PageTitle(game.skill,"${game.symbol} ${game.title}",game.description)}
-        if(session.completed){item{Panel{
-            Text(if(game.type=="trace")"认真练习，真棒！" else "挑战完成，真棒！ ✦",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text(if(game.type=="trace")"每一笔都有进步。也可以请家长看看，在纸上继续写。" else "收获一颗小星星！答错后继续尝试，也是很棒的学习。")
-            PrimaryButton("再玩一次",{vm.startGame(game)})
-            OutlinedButton(onClick={vm.leaveGame()}){Text("选择其他游戏")}
-        }}}else{
-            item{LinearProgressIndicator(progress={(session.index.toFloat())/session.rounds.size},modifier=Modifier.fillMaxWidth());Text(if(round.mode=="trace")"自由描画练习 · 不累计奖励" else "第 ${session.index+1} / ${session.rounds.size} 关",modifier=Modifier.padding(top=8.dp),style=MaterialTheme.typography.labelLarge)}
-            item{key(round.id){RoundContent(vm,round,solved)}}
-            if(solved)item{Panel(tint=MaterialTheme.colorScheme.secondaryContainer){Text("答对啦，真棒！ ✦",fontWeight=FontWeight.Bold);round.explanation?.let{Text(it,lineHeight=25.sp)}
-                PrimaryButton(if(session.index==session.rounds.lastIndex)if(round.mode=="trace")"完成练习" else "完成挑战 · 领取星星" else "下一关 →",{vm.nextRound()})}}
+    val round = session.current
+    val solved = session.solved
+    // The last answer stays solved when the session ends. Capture completion outside the lazy content.
+    val completed = session.completed
+    val roundIndex = session.index
+    val listState = rememberLazyListState()
+    LaunchedEffect(session, roundIndex, completed) { listState.scrollToItem(0) }
+    LazyColumn(
+        Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        if (completed) {
+            item {
+                val next = vm.learningPath.recommendation(game.subject)
+                val practice = game.type == "trace"
+                Panel {
+                    Text("${game.symbol} ${game.title}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (practice) "认真练习，真棒！" else "挑战完成，真棒！ ✦",
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
+                    )
+                    Text(if (practice) "每一笔都有进步。也可以请家长看看，在纸上继续写。" else "收获一颗小星星！答错后继续尝试，也是很棒的学习。")
+                    val label = if (next.mode == LearningStep.Mode.REVIEW) next.actionLabel else "继续学习 · ${next.lesson.title}"
+                    PrimaryButton(label, { vm.openLesson(next.lesson) }, Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = { vm.startGame(game) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (practice) "再练一次" else "再玩一次")
+                    }
+                    TextButton(onClick = vm::leaveGame) { Text("选择其他游戏") }
+                }
+            }
+        } else {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = vm::leaveGame) { Text("‹ 返回游戏") }
+                    Spacer(Modifier.weight(1f))
+                    Text(subjectNames.getValue(game.subject), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            item { PageTitle(game.skill, "${game.symbol} ${game.title}", game.description) }
+            item {
+                if (round.mode != "trace") {
+                    val finished = if (solved) roundIndex + 1 else roundIndex
+                    LinearProgressIndicator(progress = { finished.toFloat() / session.rounds.size }, modifier = Modifier.fillMaxWidth())
+                }
+                val status = if (round.mode == "trace") "自由描画练习 · 不累计奖励" else "第 ${roundIndex + 1} / ${session.rounds.size} 关"
+                Text(status, modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+            }
+            item { key(round.id) { RoundContent(vm, round, solved) } }
+            if (solved) item {
+                Panel(tint = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text("答对啦，真棒！ ✦", fontWeight = FontWeight.Bold)
+                    round.explanation?.let { Text(it, lineHeight = 25.sp) }
+                    val label = if (roundIndex == session.rounds.lastIndex) "完成挑战 · 领取星星" else "下一关 →"
+                    PrimaryButton(label, vm::nextRound)
+                }
+            }
         }
     }
 }

@@ -6,6 +6,31 @@ import KidSproutCore
 
 private let gameCategories = [("all", "所有练习目标"), ("recognize", "观察与认知"), ("listen", "听音与辨认"), ("think", "顺序与思考"), ("build", "动手与组合")]
 
+private struct GameSheet: ViewModifier {
+    @EnvironmentObject private var navigation: LearningNavigation
+    @Binding var game: NativeGame?
+    @State private var nextLesson: Lesson?
+
+    func body(content: Content) -> some View {
+        // Wait for dismissal even when a game is presented from another sheet.
+        content.sheet(item: $game, onDismiss: {
+            if let nextLesson {
+                self.nextLesson = nil
+                navigation.open(nextLesson)
+            }
+        }) { game in
+            GamePlayerView(game: game) { lesson in
+                nextLesson = lesson
+                self.game = nil
+            }
+        }
+    }
+}
+
+extension View {
+    func gameSheet(item: Binding<NativeGame?>) -> some View { modifier(GameSheet(game: item)) }
+}
+
 struct GameCard: View {
     @EnvironmentObject private var model: AppModel
     @State private var presentedGame: NativeGame?
@@ -27,7 +52,7 @@ struct GameCard: View {
             }.padding(compact ? 16 : 20).frame(maxWidth: .infinity, minHeight: compact ? 100 : 125, alignment: .leading)
                 .background(Sprout.panel, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Sprout.line))
         }.buttonStyle(SproutCardButton()).accessibilityIdentifier("game-\(game.id)")
-            .sheet(item: $presentedGame, onDismiss: { model.stopSpeaking() }) { GamePlayerView(game: $0).environmentObject(model) }
+            .gameSheet(item: $presentedGame)
     }
     private var cardAsset: String? {
         guard game.subject == .numbers else { return nil }
@@ -94,7 +119,20 @@ struct GameLibraryView: View {
             } else { cards(filtered) }
         }
     }
-    private var search: some View { VStack(alignment: .leading, spacing: 8) { Text("找一找小游戏").font(.caption); HStack { Image(systemName: "magnifyingglass").foregroundStyle(Sprout.muted); TextField("游戏名、练习目标…", text: $query).textFieldStyle(.plain).accessibilityIdentifier("gameSearch"); if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).accessibilityLabel("清除搜索") } }.padding(12).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11)) } }
+    private var search: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("找一找小游戏").font(.caption)
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(Sprout.muted)
+                TextField("游戏名、练习目标…", text: $query)
+                    .textFieldStyle(.plain).submitLabel(.search).accessibilityIdentifier("gameSearch")
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel("清除搜索")
+                }
+            }.padding(12).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11))
+        }
+    }
     private var categoryPicker: some View { VStack(alignment: .leading, spacing: 8) { Text("今天想练什么").font(.caption); Picker("练习目标", selection: $category) { ForEach(gameCategories, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 44).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11)).accessibilityIdentifier("gameCategory") } }
     private func cards(_ games: [NativeGame]) -> some View { LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14)], spacing: 14) { ForEach(games) { GameCard(game: $0) } } }
     private func filterButton(_ label: String, value: String, selected: Binding<String>) -> some View { Button { selected.wrappedValue = value } label: { Text(label).font(.subheadline.weight(selected.wrappedValue == value ? .semibold : .regular)).padding(.horizontal, 15).frame(minHeight: 44).foregroundStyle(selected.wrappedValue == value ? Sprout.green : Sprout.muted).background(selected.wrappedValue == value ? Sprout.mint : Sprout.panel, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(selected.wrappedValue == value ? Sprout.green : Sprout.line, lineWidth: selected.wrappedValue == value ? 2 : 1)) }.buttonStyle(SproutCardButton()).accessibilityAddTraits(selected.wrappedValue == value ? .isSelected : []) }
@@ -128,10 +166,12 @@ struct GameLibraryView: View {
     func stop() { generation = UUID(); player.stop(); engine.stop(); playing = false; finished = false }
 }
 
-struct GamePlayerView: View {
+private struct GamePlayerView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var navigation: LearningNavigation
     @Environment(\.dismiss) private var dismiss
     let game: NativeGame
+    let continueLearning: (Lesson) -> Void
     @State private var session: ActivitySession
     @State private var memory: MemoryGameState
     @State private var balloons: SequenceGameState
@@ -146,8 +186,9 @@ struct GamePlayerView: View {
     @State private var mismatchTask: Task<Void, Never>?
     @StateObject private var drum = NativeDrum()
     private var round: ActivityRound { session.current }
-    init(game: NativeGame) {
+    init(game: NativeGame, continueLearning: @escaping (Lesson) -> Void) {
         self.game = game
+        self.continueLearning = continueLearning
         let rounds = game.randomRounds()
         _session = State(initialValue: ActivitySession(rounds: rounds))
         _memory = State(initialValue: MemoryGameState(round: rounds[0]))
@@ -178,6 +219,7 @@ struct GamePlayerView: View {
                     if game.subject == .pinyin { Text("合成语音播放例字读音参考，不等同于标准拼音音素录音；请配合老师或家长示范。").font(.caption2).foregroundStyle(Sprout.muted) }
                 }
             }
+            .id(session.completed ? "completed" : round.id)
             .navigationTitle(game.title)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
@@ -240,7 +282,9 @@ struct GamePlayerView: View {
         switch round.mode {
         case "trace":
             ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(0...10, id: \.self) { number in Button { traceNumber = number } label: { Text(String(number)).font(.headline).frame(width: 44, height: 44).background(traceNumber == number ? Sprout.mint : Sprout.panel, in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain) } } }
-            LessonTracingView(group: "numbers", symbol: String(traceNumber))
+            LessonTracingView(group: "numbers", symbol: String(traceNumber)) {
+                if session.completeInteraction() { next() }
+            }
         case "memory": memoryCards
         case "balloons": balloonCards
         case "build": builder
@@ -305,7 +349,24 @@ struct GamePlayerView: View {
         }.padding(20).background(Sprout.purpleWash, in: RoundedRectangle(cornerRadius: 21))
     }
     private var completion: some View {
-        VStack(spacing: 23) { Image(systemName: "star.circle.fill").font(.system(size: 80)).foregroundStyle(Sprout.gold); Text("小小探险家，真棒！").font(.largeTitle.bold()); Text("\(game.title)的 \(session.rounds.count) 关都完成啦！\n收下一颗小星星，记住今天的小发现。").font(.subheadline).lineSpacing(6).multilineTextAlignment(.center); Button("再玩一局") { restart() }.buttonStyle(BigButton(color: game.subject.accent)); Button("回到游戏大厅") { dismiss() }.buttonStyle(.bordered) }.padding(.vertical, 35).frame(maxWidth: .infinity).accessibilityIdentifier("gameComplete")
+        VStack(spacing: 20) {
+            let practice = game.type == "trace"
+            Image(systemName: practice ? "pencil.circle.fill" : "star.circle.fill")
+                .font(.system(size: 72)).foregroundStyle(Sprout.gold)
+            Text("小小探险家，真棒！").font(.largeTitle.bold()).multilineTextAlignment(.center)
+                .accessibilityIdentifier("gameComplete")
+            Text(practice ? "认真练习，每一笔都有进步。再试着在纸上写一写吧。" :
+                    "\(game.title)的 \(session.rounds.count) 关都完成啦！\n收下一颗小星星，记住今天的小发现。")
+                .font(.subheadline).lineSpacing(6).multilineTextAlignment(.center)
+            if let next = model.learningPath?.recommendation(preferring: game.subject) {
+                let label = next.mode == .review ? next.actionLabel : "继续学习 · \(next.lesson.title)"
+                Button(label) { continueLearning(next.lesson) }
+                    .buttonStyle(BigButton(color: next.lesson.subject.accent)).accessibilityIdentifier("gameContinueLearning")
+            }
+            Button(practice ? "再练一次" : "再玩一局") { restart() }.buttonStyle(.bordered).frame(minHeight: 44)
+            Button(navigation.area == .games ? "回到游戏大厅" : "返回上一页") { dismiss() }
+                .buttonStyle(.plain).frame(minHeight: 44)
+        }.padding(.vertical, 20).frame(maxWidth: .infinity)
     }
     private func submit(_ answer: [String]) {
         guard round.scene != "drum" || !drum.playing && (heardDrum || showDrumHint) else { return }

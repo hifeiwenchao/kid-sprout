@@ -1,10 +1,10 @@
-// 本次仅静态更新；未在当前桌面运行 UI 测试，供后续专用 CI 执行。
 import XCTest
 
 final class AppUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor private func launch(_ app: XCUIApplication) {
+        if XCUIDevice.shared.orientation != .portrait { XCUIDevice.shared.orientation = .portrait }
         app.launch()
         let choice = app.buttons["saveReportChoice"]
         if choice.waitForExistence(timeout: 2) {
@@ -13,6 +13,76 @@ final class AppUITests: XCTestCase {
             choice.tap()
             XCTAssertTrue(choice.waitForNonExistence(timeout: 3))
         }
+    }
+
+    @MainActor func testHomeLessonReviewAndResume() {
+        let app = XCUIApplication()
+        launch(app)
+        let primary = app.buttons["continueLearning"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        let label = primary.label
+        XCTAssertTrue(label.contains(" · "), label)
+        capture("learning-home", app: app)
+        tap(primary, app: app)
+        assertOpenLesson(label, app: app)
+        finishPinyinIfNeeded(app)
+        tap(app.buttons["lessonReview"], app: app)
+        assertOpenLesson(label, app: app)
+        reveal(app.buttons["lessonHome"], app: app)
+        capture("lesson-complete", app: app)
+        let next = app.buttons["lessonNext"]
+        if next.exists {
+            let nextLabel = next.label
+            XCTAssertNotEqual(nextLabel.components(separatedBy: " · ").last, label.components(separatedBy: " · ").last)
+            tap(next, app: app)
+            assertOpenLesson(nextLabel, app: app)
+            finishPinyinIfNeeded(app)
+        }
+        tap(app.buttons["lessonHome"], app: app)
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        let savedLabel = primary.label
+        app.terminate()
+        launch(app)
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        XCTAssertEqual(primary.label, savedLabel)
+    }
+
+    @MainActor func testIndependentSubjectShortcuts() {
+        let app = XCUIApplication()
+        launch(app)
+        for subject in ["pinyin", "alphabet", "numbers"] {
+            let previous = app.buttons["continueLearning"].label
+            let shortcut = app.buttons["continue-\(subject)"]
+            reveal(shortcut, app: app)
+            XCTAssertTrue(shortcut.exists)
+            let label = shortcut.label
+            tap(shortcut, app: app)
+            assertOpenLesson(label, app: app)
+            finishPinyinIfNeeded(app)
+            let next = app.buttons["lessonNext"]
+            reveal(app.buttons["lessonHome"], app: app)
+            let nextTitle = next.exists ? next.label.components(separatedBy: " · ").last : nil
+            tap(app.buttons["lessonHome"], app: app)
+            let primary = app.buttons["continueLearning"]
+            XCTAssertTrue(primary.waitForExistence(timeout: 5))
+            if label.contains("复习") {
+                XCTAssertEqual(primary.label, previous)
+            } else if let nextTitle {
+                XCTAssertTrue(primary.label.hasSuffix(nextTitle), primary.label)
+            }
+        }
+    }
+
+    @MainActor private func assertOpenLesson(_ label: String, app: XCUIApplication) {
+        let title = label.components(separatedBy: " · ").last ?? ""
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), title)
+        XCTAssertTrue(bar.isHittable)
+    }
+
+    @MainActor private func finishPinyinIfNeeded(_ app: XCUIApplication) {
+        let finish = app.buttons["完成这一课 ✓"]
+        if finish.exists { tap(finish, app: app) }
     }
 
     @MainActor func testNumbersCountingAndProgressRestore() {
@@ -26,6 +96,7 @@ final class AppUITests: XCTestCase {
         tap(app.buttons["fruit0"], app: app)
         tap(app.buttons["fruit2"], app: app)
         XCTAssertEqual(app.staticTexts["countFeedback"].label, "已经数过 2 颗草莓")
+        tap(app.buttons["记忆小剧场 · 看图记一记"], app: app)
         XCTAssertTrue(app.buttons["重播3记忆动画"].exists)
         capture("numbers", app: app)
         tap(app.buttons["完成"], app: app)
@@ -49,10 +120,11 @@ final class AppUITests: XCTestCase {
         let firstLesson = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "第1课，")).firstMatch
         tap(firstLesson, app: app)
         XCTAssertTrue(app.buttons["a"].waitForExistence(timeout: 5))
+        tap(app.buttons["记忆小剧场 · 看口型记拼音"], app: app)
         XCTAssertTrue(app.buttons["重播a记忆动画"].exists)
         tap(app.buttons["o"], app: app)
         XCTAssertTrue(app.buttons["重播o记忆动画"].exists)
-        tap(app.buttons["完成这一课 ✓"], app: app)
+        finishPinyinIfNeeded(app)
         XCTAssertTrue(app.staticTexts["pinyinLessonFeedback"].label.contains("第1课的小叶子收好啦"))
         capture("pinyin", app: app)
         tap(app.buttons["完成"], app: app)
@@ -61,9 +133,11 @@ final class AppUITests: XCTestCase {
         navigate("alphabet", app: app)
         let letterA = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "字母 A，小写 a，")).firstMatch
         tap(letterA, app: app)
+        tap(app.buttons["记忆小剧场 · 看图记字母"], app: app)
         XCTAssertTrue(app.buttons["重播Aa记忆动画"].waitForExistence(timeout: 5))
         tap(app.buttons["听字母名 A"], app: app)
         tap(app.buttons["听英文单词 Apple"], app: app)
+        tap(app.buttons["小手写一写 · 大小写一起练"], app: app)
         reveal(app.buttons["我练好啦 ✓"], app: app)
         XCTAssertTrue(app.buttons["我练好啦 ✓"].exists)
         capture("alphabet", app: app)
@@ -90,6 +164,93 @@ final class AppUITests: XCTestCase {
         tap(app.buttons["显示全部游戏"], app: app)
         assertGameCount(60, app: app)
         capture("game-filters", app: app)
+    }
+
+    @MainActor func testFeaturedGameContinuesInItsSubject() throws {
+        let app = XCUIApplication()
+        launch(app)
+        let stars = try XCTUnwrap(Int(starCountLabel(app).filter(\.isNumber)))
+        let shortcuts = ["alphabet", "numbers", "pinyin"].map { app.buttons["continue-\($0)"].label }
+        let unfinished = shortcuts.first { !$0.contains("复习") }
+        let title = try XCTUnwrap((unfinished ?? shortcuts[0]).components(separatedBy: " · ").last)
+        let expected = (unfinished == nil ? "复习 · " : "继续学习 · ") + title
+        tap(app.buttons["game-alphabet-match"], app: app)
+        for _ in 1...5 {
+            let display = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[A-Z]$")).firstMatch
+            XCTAssertTrue(display.waitForExistence(timeout: 5))
+            tap(app.buttons["answer\(display.label.lowercased())"], app: app)
+            tap(app.buttons["nextRound"], app: app)
+        }
+        let action = app.buttons["gameContinueLearning"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        XCTAssertEqual(action.label, expected)
+        capture("game-continue", app: app)
+        tap(action, app: app)
+        assertOpenLesson(expected, app: app)
+        finishPinyinIfNeeded(app)
+        tap(app.buttons["lessonHome"], app: app)
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["nextRound"].exists)
+        XCTAssertEqual(Int(starCountLabel(app).filter(\.isNumber)), stars + 1)
+    }
+
+    @MainActor func testNestedGameReplacesTheLesson() {
+        let app = XCUIApplication()
+        launch(app)
+        navigate("numbers", app: app)
+        tap(app.buttons["lesson0"], app: app)
+        tap(app.buttons["找一找空书架 →"], app: app)
+        for _ in 1...5 {
+            let shelves = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'answer' AND label CONTAINS '空空的'"))
+            XCTAssertTrue(shelves.firstMatch.waitForExistence(timeout: 5))
+            for shelf in shelves.allElementsBoundByIndex { tap(shelf, app: app) }
+            tap(app.buttons["选好啦"], app: app)
+            tap(app.buttons["nextRound"], app: app)
+        }
+        let action = app.buttons["gameContinueLearning"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        let label = action.label
+        tap(action, app: app)
+        assertOpenLesson(label, app: app)
+        finishPinyinIfNeeded(app)
+        tap(app.buttons["lessonHome"], app: app)
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["zeroApple"].exists)
+    }
+
+    @MainActor func testTracingOffersLearningWithoutAwardingAStar() {
+        let app = XCUIApplication()
+        launch(app)
+        let stars = starCountLabel(app)
+        openGame("numbers-trace", search: "小手描数字", app: app)
+        let paper = app.descendants(matching: .any)["0临摹练写区域"].firstMatch
+        reveal(paper, app: app)
+        XCTAssertTrue(paper.exists)
+        let finish = app.buttons["我练好啦 ✓"]
+        XCTAssertTrue(finish.exists)
+        XCTAssertFalse(finish.isEnabled)
+        let start = paper.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        start.press(forDuration: 0.2, thenDragTo: paper.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5)))
+        XCTAssertTrue(finish.isHittable && finish.isEnabled)
+        capture("trace-finish", app: app)
+        finish.tap()
+        XCTAssertTrue(app.buttons["再练一次"].waitForExistence(timeout: 5))
+        let action = app.buttons["gameContinueLearning"]
+        let label = action.label
+        tap(action, app: app)
+        assertOpenLesson(label, app: app)
+        finishPinyinIfNeeded(app)
+        tap(app.buttons["lessonHome"], app: app)
+        XCTAssertEqual(starCountLabel(app), stars)
+    }
+
+    @MainActor private func starCountLabel(_ app: XCUIApplication) -> String {
+        tap(app.buttons["我的成就"], app: app)
+        let stars = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '颗小星星'")).firstMatch
+        XCTAssertTrue(stars.waitForExistence(timeout: 5))
+        let label = stars.label
+        tap(app.buttons["完成"], app: app)
+        return label
     }
 
     @MainActor func testFiveRoundChoiceGameRetryAndAnswerLock() throws {
@@ -150,6 +311,23 @@ final class AppUITests: XCTestCase {
         tap(app.buttons["关闭"], app: app)
     }
 
+    @MainActor func testGameSearchRevealsResultInLandscape() {
+        let app = XCUIApplication()
+        launch(app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        navigate("games", app: app)
+        setGameSearch("记忆翻翻乐", app: app)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            app.typeText("\n")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+        }
+        tap(app.buttons["game-numbers-memory"], app: app)
+        XCTAssertTrue(app.staticTexts["activityPrompt"].waitForExistence(timeout: 5))
+        tap(app.buttons["关闭"], app: app)
+    }
+
     @MainActor func testMemoryAndBalloonGameState() {
         let app = XCUIApplication()
         launch(app)
@@ -184,7 +362,7 @@ final class AppUITests: XCTestCase {
         let app = XCUIApplication()
         launch(app)
         navigate("drawing", app: app)
-        tap(app.buttons["drawingToolpen"], app: app)
+        selectPen(app)
         let paper = app.otherElements["paper"].firstMatch
         let canvas = app.otherElements["drawingCanvas"].firstMatch
         let region = paper.exists ? paper : canvas
@@ -242,8 +420,16 @@ final class AppUITests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
         launch(app)
         navigate("drawing", app: app)
-        tap(app.buttons["drawingToolpen"], app: app)
+        selectPen(app)
         openAndDismissShareSheet(app)
+    }
+
+    @MainActor private func selectPen(_ app: XCUIApplication) {
+        let toolbox = app.buttons["画笔、颜色和粗细"]
+        let collapsed = toolbox.exists && !app.buttons["drawingToolpen"].exists
+        if collapsed { tap(toolbox, app: app) }
+        tap(app.buttons["drawingToolpen"], app: app)
+        if collapsed { tap(toolbox, app: app) }
     }
 
     @MainActor func testFullscreenDrawingShareInLandscape() {
@@ -251,10 +437,13 @@ final class AppUITests: XCTestCase {
         launch(app)
         navigate("drawing", app: app)
         tap(app.buttons["drawingFullscreen"], app: app)
+        XCTAssertTrue(app.buttons["退出全屏"].waitForExistence(timeout: 5))
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["shareDrawing"])
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
         openAndDismissShareSheet(app)
-        tap(app.buttons["drawingFullscreen"], app: app)
+        tap(app.buttons["退出全屏"], app: app)
         XCTAssertTrue(app.buttons["nav-home"].waitForExistence(timeout: 5))
     }
 

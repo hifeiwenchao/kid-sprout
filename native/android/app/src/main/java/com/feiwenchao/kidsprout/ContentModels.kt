@@ -26,6 +26,55 @@ data class Curriculum(val schemaVersion:Int,val brand:String,val numbers:List<Nu
         }
     }
 }
+
+sealed class Lesson(val subject: String, val title: String) {
+    data class Number(val value: Int) : Lesson("numbers", "数字 $value")
+    data class Pinyin(val lesson: PinyinLesson, val initialSymbol: String = lesson.symbols.first()) :
+        Lesson("pinyin", "拼音第 ${lesson.number} 课")
+    data class Letter(val letter: LetterLesson) : Lesson("alphabet", "字母 ${letter.id}")
+}
+
+data class LearningStep(val lesson: Lesson, val mode: Mode) {
+    enum class Mode(val label: String) { START("开始学习"), RESUME("继续学习"), REVIEW("复习") }
+    val actionLabel get() = "${mode.label} · ${lesson.title}"
+}
+
+class LearningPath(curriculum: Curriculum, progress: Progress) {
+    val steps: List<LearningStep>
+
+    init {
+        fun <T> step(lesson: Lesson, id: T, learned: Set<T>): LearningStep {
+            val mode = when {
+                id in learned -> LearningStep.Mode.REVIEW
+                learned.isEmpty() -> LearningStep.Mode.START
+                else -> LearningStep.Mode.RESUME
+            }
+            return LearningStep(lesson, mode)
+        }
+        val number = curriculum.nextNumber(progress)
+        val pinyin = curriculum.nextPinyin(progress)
+        val letter = curriculum.nextLetter(progress)
+        steps = listOf(
+            step(Lesson.Number(number), number, progress.learned),
+            step(Lesson.Pinyin(pinyin), pinyin.id, progress.learnedPinyin),
+            step(Lesson.Letter(letter), letter.id, progress.learnedLetters)
+        )
+    }
+
+    fun homeRecommendation(lastSubject: String?): LearningStep {
+        val recent = steps.firstOrNull { it.lesson.subject == lastSubject && it.mode != LearningStep.Mode.START }
+        return recommendation(recent?.lesson?.subject)
+    }
+
+    fun recommendation(subject: String? = null): LearningStep {
+        val preferred = steps.firstOrNull { it.lesson.subject == subject }
+        if (preferred != null && preferred.mode != LearningStep.Mode.REVIEW) return preferred
+        // Older records have no last subject. Resume a subject that is already in progress.
+        if (preferred == null) steps.firstOrNull { it.mode == LearningStep.Mode.RESUME }?.let { return it }
+        return steps.firstOrNull { it.mode != LearningStep.Mode.REVIEW } ?: preferred ?: steps.first()
+    }
+}
+
 data class ActivityChoice(val value:String,val label:String,val small:String?=null,val match:String?=null)
 data class ActivityRound(val id:String,val mode:String,val prompt:String,val answer:List<String>,val choices:List<ActivityChoice>,
                          val display:String?=null,val visualText:String?=null,val speech:String?=null,val speechLang:String?=null,

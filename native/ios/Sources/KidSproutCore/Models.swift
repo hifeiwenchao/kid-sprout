@@ -198,3 +198,66 @@ public struct Curriculum: Decodable, Sendable {
         return result
     }
 }
+
+public enum Lesson: Equatable, Sendable {
+    case number(Int)
+    case pinyin(PinyinLesson)
+    case letter(AlphabetLetter)
+
+    public var subject: NativeSubject {
+        switch self {
+        case .number: .numbers
+        case .pinyin: .pinyin
+        case .letter: .alphabet
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .number(let value): "数字 \(value)"
+        case .pinyin(let lesson): "拼音第 \(lesson.number) 课"
+        case .letter(let letter): "字母 \(letter.id)"
+        }
+    }
+}
+
+public struct LearningStep: Sendable {
+    public enum Mode: String, Sendable {
+        case start = "开始学习", resume = "继续学习", review = "复习"
+    }
+    public let lesson: Lesson
+    public let mode: Mode
+    public var actionLabel: String { "\(mode.rawValue) · \(lesson.title)" }
+}
+
+public struct LearningPath: Sendable {
+    public let steps: [LearningStep]
+
+    public init(curriculum: Curriculum, progress: LearningProgress) {
+        func step<Item: Identifiable>(_ items: [Item], learned: Set<Item.ID>, lesson: (Item) -> Lesson) -> LearningStep? {
+            guard let first = items.first else { return nil }
+            guard let next = items.first(where: { !learned.contains($0.id) }) else {
+                return LearningStep(lesson: lesson(first), mode: .review)
+            }
+            return LearningStep(lesson: lesson(next), mode: learned.isEmpty ? .start : .resume)
+        }
+        steps = [
+            step(curriculum.numbers, learned: progress.learnedNumbers) { .number($0.value) },
+            step(curriculum.pinyin.lessons, learned: progress.learnedPinyin, lesson: Lesson.pinyin),
+            step(curriculum.alphabet.letters, learned: progress.learnedLetters, lesson: Lesson.letter)
+        ].compactMap { $0 }
+    }
+
+    public func homeRecommendation(lastSubject: NativeSubject?) -> LearningStep? {
+        let recent = steps.first { $0.lesson.subject == lastSubject && $0.mode != .start }
+        return recommendation(preferring: recent?.lesson.subject)
+    }
+
+    public func recommendation(preferring subject: NativeSubject? = nil) -> LearningStep? {
+        let preferred = steps.first { $0.lesson.subject == subject }
+        if let preferred, preferred.mode != .review { return preferred }
+        // Older records have no last subject. Continue an unfinished subject before starting another.
+        if preferred == nil, let started = steps.first(where: { $0.mode == .resume }) { return started }
+        return steps.first { $0.mode != .review } ?? preferred ?? steps.first
+    }
+}

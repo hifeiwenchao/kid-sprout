@@ -237,6 +237,7 @@ struct DrawingView: View {
             Text(board.saveError ?? "支持手指与 Apple Pencil · 草稿自动保存 · 作品只保存在这台设备。").font(.footnote).foregroundStyle(board.saveError == nil ? Sprout.muted : Sprout.orange)
         }
         .navigationTitle("小小画板")
+        .accessibilityHidden(showFullscreen)
         .onDisappear { board.save() }
         .onChange(of: scenePhase) { _, state in if state != .active { board.save() } }
         .confirmationDialog("清空画纸？清空后可以点撤销找回。", isPresented: $confirmClear, titleVisibility: .visible) { Button("清空画纸", role: .destructive) { board.clear() } }
@@ -255,7 +256,7 @@ struct DrawingView: View {
         Button {
             if let url = board.exportPNG() { sharedDrawing = SharedDrawing(url: url) }
         } label: {
-            Label("保存我的画", systemImage: "square.and.arrow.up").frame(minHeight: 44)
+            Label("保存我的画", systemImage: "square.and.arrow.up").foregroundStyle(Sprout.background).frame(minHeight: 44)
         }.buttonStyle(.borderedProminent).accessibilityIdentifier("shareDrawing")
     }
 }

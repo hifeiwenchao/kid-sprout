@@ -102,6 +102,7 @@ class MainActivity:ComponentActivity(){
             }
         }
     }
+    vm.lessonDialog?.let { CourseDialog(vm, it) }
     if(showAchievements)AchievementsDialog(vm){showAchievements=false}
     if(author)AlertDialog(onDismissRequest={author=false},title={Text("关于作者")},text={Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
         Text("萌呀启蒙，最初是我为自家娃制作的小小学习空间。希望用温柔的画面和轻松的小游戏，让孩子在家长陪伴下保留好奇、快乐探索。")

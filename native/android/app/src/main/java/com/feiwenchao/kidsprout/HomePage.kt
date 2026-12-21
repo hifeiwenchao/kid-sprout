@@ -14,17 +14,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable fun HomePage(vm:AppState){
-    val nextNumber=vm.curriculum.nextNumber(vm.progress)
-    val nextPinyin=vm.curriculum.nextPinyin(vm.progress)
-    val nextLetter=vm.curriculum.nextLetter(vm.progress)
-    val openNumbers={vm.selectNumber(nextNumber);vm.page=Page.NUMBERS;vm.lessonDialog="numbers"}
+    val path = vm.learningPath
+    val recommended = path.homeRecommendation(vm.lastSubject)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp),verticalArrangement=Arrangement.spacedBy(22.dp)){
-        item{PageTitle("今天的学习地图","今天，也有新发现 ✦","每一点好奇，都会长大。和爸爸妈妈一起，开启今天的探索吧。")}
-        item{Panel{SectionTitle("接着上次的小发现")
-            ContinueRow("数字乐园",if(vm.progress.learned.size==11)"复习数字 0" else "认识数字 $nextNumber",openNumbers)
-            ContinueRow("拼音天地",if(vm.progress.learnedPinyin.size==14)"复习 ${nextPinyin.title}" else "第 ${nextPinyin.number} 课 ${nextPinyin.title}"){vm.selectPinyin(nextPinyin.symbols.first());vm.page=Page.PINYIN;vm.lessonDialog="pinyin"}
-            ContinueRow("字母森林",if(vm.progress.learnedLetters.size==26)"复习 Aa" else "认识 ${nextLetter.uppercase}${nextLetter.lowercase}"){vm.selectLetter(nextLetter.id);vm.page=Page.ALPHABET;vm.lessonDialog="alphabet"}
-        }}
+        item {
+            Text("今天，也有新发现 ✦", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Panel {
+                PrimaryButton(recommended.actionLabel, { vm.openLesson(recommended.lesson) }, Modifier.fillMaxWidth())
+                path.steps.forEach { step ->
+                    val lesson = step.lesson
+                    val detail = when (lesson) {
+                        is Lesson.Number -> lesson.title
+                        is Lesson.Pinyin -> "第 ${lesson.lesson.number} 课  ${lesson.lesson.title}"
+                        is Lesson.Letter -> "${lesson.letter.uppercase}${lesson.letter.lowercase}  ${lesson.letter.word}"
+                    }
+                    val label = if (step.mode == LearningStep.Mode.REVIEW) "复习 · $detail" else detail
+                    ContinueRow(subjectNames.getValue(lesson.subject), label) { vm.openLesson(lesson) }
+                }
+            }
+        }
         item{SectionTitle("选择一个学习空间","三片小天地，装满新的好奇心")}
         item{BoxWithConstraints{
             val columns=if(maxWidth>=700.dp)3 else 1
@@ -52,7 +62,6 @@ import androidx.compose.ui.unit.sp
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp)){
                     Text("小小的探索，大大的世界",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                     Text("认识数字，拼读声音，和字母一起发现新朋友。",lineHeight=26.sp)
-                    PrimaryButton("开始今天的探索 →",openNumbers)
                 }
                 if(showArt) Illustration("number_garden",Modifier.widthIn(max=220.dp).weight(.7f).height(165.dp),null)
             }}

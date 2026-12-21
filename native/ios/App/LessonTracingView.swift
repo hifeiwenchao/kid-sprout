@@ -13,6 +13,7 @@ struct LessonTracingView: View {
     @EnvironmentObject private var model: AppModel
     let group: String
     let symbol: String
+    var onFinish: (() -> Void)? = nil
     @State private var strokes: [LessonStroke] = []
     @State private var current: [CGPoint] = []
     @State private var currentWidth: CGFloat = 0.01
@@ -71,14 +72,28 @@ struct LessonTracingView: View {
                 }
                 .aspectRatio(1000.0 / 700, contentMode: .fit)
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { Spacer(minLength: 0); undoButton; clearButton; finishButton }
-                    VStack(alignment: .leading, spacing: 8) { HStack { undoButton; clearButton }; finishButton }
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        undoButton
+                        clearButton
+                        if onFinish == nil { finishButton }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack { undoButton; clearButton }
+                        if onFinish == nil { finishButton }
+                    }
                 }
                 Text(status).font(.caption).foregroundStyle(Sprout.muted).accessibilityIdentifier("lessonTracingStatus")
             }
             .padding(14)
             .background(Sprout.mint.opacity(0.5), in: RoundedRectangle(cornerRadius: 18))
             .overlay { RoundedRectangle(cornerRadius: 18).stroke(Sprout.line) }
+            .toolbar {
+                // In a game, finish without dragging across the drawing surface to scroll.
+                if onFinish != nil {
+                    ToolbarItem(placement: .confirmationAction) { finishButton }
+                }
+            }
             .onChange(of: "\(group):\(symbol)") { _, _ in
                 strokes = []; current = []; history = []
                 status = "用手指或鼠标描一描，再请大人看看你的线条。"
@@ -105,6 +120,7 @@ struct LessonTracingView: View {
         Button("我练好啦 ✓") {
             commitStroke()
             status = "认真练习，真棒！请大人一起看看字形，再试着在纸上写一写。"
+            onFinish?()
         }.buttonStyle(.borderedProminent).tint(Sprout.green).disabled(strokes.isEmpty && current.isEmpty).frame(minHeight: 44)
     }
     private func normalized(_ point: CGPoint, size: CGSize) -> CGPoint {

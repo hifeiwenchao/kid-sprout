@@ -32,12 +32,13 @@ private struct CourseHeading: View {
 private struct CourseSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
+    var closeLabel: String = "完成"
     @ViewBuilder let content: () -> Content
     var body: some View {
         NavigationStack {
             Page { SpeechNotice(); content() }
                 .navigationTitle(title)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.frame(minWidth: 44, minHeight: 44) } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(closeLabel) { dismiss() }.frame(minWidth: 44, minHeight: 44) } }
         }
         #if os(macOS)
         .frame(minWidth: 560, idealWidth: 920, maxWidth: 1120, minHeight: 540, idealHeight: 780)
@@ -61,11 +62,85 @@ private struct CoursePractice<Content: View>: View {
     }
 }
 
-private struct NumberSelection: Identifiable { let value: Int; var id: Int { value } }
+struct PresentedCourse: View {
+    @EnvironmentObject private var navigation: LearningNavigation
+
+    var body: some View {
+        if let presentation = navigation.presentation {
+            Group {
+                switch presentation.content {
+                case .lesson(.number(let value)): NumberLessonView(value: value)
+                case .lesson(.pinyin(let lesson)): PinyinLessonView(lesson: lesson)
+                case .lesson(.letter(let letter)): AlphabetLessonView(letter: letter)
+                case .tone(let item): ToneLessonView(item: item)
+                }
+            }
+            .id(presentation.id)
+        }
+    }
+}
+
+private struct SubjectStartButton: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var navigation: LearningNavigation
+    let subject: NativeSubject
+
+    var body: some View {
+        if let step = model.learningPath?.steps.first(where: { $0.lesson.subject == subject }) {
+            Button(step.actionLabel) { navigation.open(step.lesson) }
+                .buttonStyle(BigButton(color: subject.accent))
+        }
+    }
+}
+
+private struct LessonActions: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var navigation: LearningNavigation
+    let current: Lesson
+    let previous: Lesson?
+    let next: Lesson?
+
+    var body: some View {
+        if let step = model.learningPath?.recommendation(preferring: current.subject) {
+            VStack(spacing: 12) {
+                if step.mode == .review {
+                    Text("三科都学完啦！").font(.headline).foregroundStyle(Sprout.green)
+                    Button("回到首页") { navigation.goHome() }
+                        .buttonStyle(BigButton()).accessibilityIdentifier("lessonHome")
+                } else {
+                    Button(step.actionLabel) { navigation.open(step.lesson) }
+                        .buttonStyle(BigButton(color: step.lesson.subject.accent)).accessibilityIdentifier("lessonNext")
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { secondaryActions(step) }
+                    VStack { secondaryActions(step) }
+                }
+                HStack {
+                    if let previous, previous != step.lesson || step.mode == .review {
+                        Button("← 上一个") { navigation.open(previous) }.frame(minHeight: 44)
+                    }
+                    Spacer()
+                    if let next, next != step.lesson || step.mode == .review {
+                        Button("下一个 →") { navigation.open(next) }.frame(minHeight: 44)
+                    }
+                }.buttonStyle(.plain).foregroundStyle(Sprout.muted)
+            }
+        }
+    }
+
+    @ViewBuilder private func secondaryActions(_ step: LearningStep) -> some View {
+        Button("再学一遍") { navigation.open(current) }
+            .buttonStyle(.bordered).frame(minHeight: 44).accessibilityIdentifier("lessonReview")
+        if step.mode != .review {
+            Button("回到首页") { navigation.goHome() }
+                .buttonStyle(.bordered).frame(minHeight: 44).accessibilityIdentifier("lessonHome")
+        }
+    }
+}
 
 struct NumbersView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var selected: NumberSelection?
+    @EnvironmentObject private var navigation: LearningNavigation
     @State private var showingSong = false
     var body: some View {
         Page {
@@ -79,35 +154,20 @@ struct NumbersView: View {
                     numberGrid(lessons, compact: true)
                 }
                 numberProgress
-                Button {
-                    selected = NumberSelection(value: lessons.first { !model.progress.learnedNumbers.contains($0.value) }?.value ?? model.progress.lastNumber)
-                } label: { Label("继续认识数字朋友", systemImage: "arrow.right").frame(minHeight: 44) }
-                    .buttonStyle(.borderedProminent).tint(Sprout.green)
+                SubjectStartButton(subject: .numbers)
                 GameLibraryView(subject: .numbers)
             } else {
                 ContentUnavailableView("课程暂时无法打开", systemImage: "book.closed", description: Text("请重新安装应用，离线课程文件可能已损坏。"))
             }
         }
         .navigationTitle("数字乐园")
-        .sheet(item: $selected) { selection in NumberLessonView(initialValue: selection.value) }
         .sheet(isPresented: $showingSong) { NumberSongView() }
-        .onAppear { resumeIfRequested() }
-        .onChange(of: model.resumeSubject) { _, _ in resumeIfRequested() }
-    }
-    private func resumeIfRequested() {
-        guard model.resumeSubject == .numbers else { return }
-        model.resumeSubject = nil
-        guard let lessons = model.curriculum?.numbers, !lessons.isEmpty else { return }
-        let lesson = lessons.first { !model.progress.learnedNumbers.contains($0.value) }
-            ?? lessons.first { $0.value == model.progress.lastNumber }
-            ?? lessons[0]
-        selected = NumberSelection(value: lesson.value)
     }
     private func numberGrid(_ lessons: [NumberLesson], compact: Bool) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 13), count: compact ? 2 : 5), spacing: 13) {
             ForEach(lessons) { lesson in
                 NumberCourseCard(lesson: lesson, learned: model.progress.learnedNumbers.contains(lesson.value), compact: compact) {
-                    selected = NumberSelection(value: lesson.value)
+                    navigation.open(.number(lesson.value))
                 }
             }
         }
@@ -164,14 +224,13 @@ private struct NumberCourseCard: View {
 
 private struct NumberLessonView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var value: Int
+    let value: Int
     @State private var visited: Set<Int> = []
     @State private var hasApple = false
     @State private var presentedGame: NativeGame?
-    init(initialValue: Int) { _value = State(initialValue: initialValue) }
     private var lesson: NumberLesson? { model.curriculum?.numbers.first { $0.value == value } }
     var body: some View {
-        CourseSheet(title: "认识数字 \(value)") {
+        CourseSheet(title: Lesson.number(value).title) {
             if let lesson {
                 CourseHeading(eyebrow: "认识一位新朋友", title: "你好，我是数字\(lesson.name)！", subtitle: value == 0 ? "一个也没有，可以用 0 表示。" : "\(lesson.name)\(lesson.unit)\(lesson.fruit)，一起数一数")
                 Text(String(value))
@@ -209,28 +268,28 @@ private struct NumberLessonView: View {
                         .font(.subheadline).foregroundStyle(Sprout.muted).accessibilityIdentifier("countFeedback")
                     Button("重新数一数") { visited = [] }.buttonStyle(.bordered)
                 }
-                CoursePractice(title: "记忆小剧场 · 看图记一记") { MemorySceneView(subject: .numbers, symbol: String(value)) }.id("memory-\(value)")
-                CoursePractice(title: "小手写一写 · 临摹数字") { LessonTracingView(group: "numbers", symbol: String(value)).id(value) }.id("tracing-\(value)")
+                CoursePractice(title: "记忆小剧场 · 看图记一记") { MemorySceneView(subject: .numbers, symbol: String(value)) }
+                CoursePractice(title: "小手写一写 · 临摹数字") { LessonTracingView(group: "numbers", symbol: String(value)) }
                 if value == 0, let game = model.activities?.games.first(where: { $0.id == "numbers-zero-shelves" }) {
-                    Button("找一找空书架 →") { launch(game) }.buttonStyle(.borderedProminent).tint(Sprout.green)
+                    Button("找一找空书架 →") { launch(game) }.buttonStyle(.bordered).tint(Sprout.green).frame(minHeight: 44)
                 }
-                HStack {
-                    Button("上一个朋友") { value -= 1 }.disabled(value == 0).buttonStyle(.bordered).frame(minHeight: 44)
-                    Spacer()
-                    if value < 10 {
-                        Button("认识数字 \(value + 1) →") { value += 1 }.buttonStyle(.borderedProminent).tint(Sprout.green).frame(minHeight: 44)
-                    } else {
-                        NavigationLink("和数字一起玩 →") { GameLibraryView(subject: .numbers) }.buttonStyle(.borderedProminent).tint(Sprout.green).frame(minHeight: 44)
-                    }
+                if value == 10 {
+                    NavigationLink("和数字一起玩 →") { GameLibraryView(subject: .numbers) }
+                        .buttonStyle(.bordered).frame(minHeight: 44)
                 }
+                LessonActions(current: .number(value),
+                              previous: value > 0 ? .number(value - 1) : nil,
+                              next: value < 10 ? .number(value + 1) : nil)
                 Text(value == 0 ? "数字排排队：0 在 1 的前面。试试放入苹果，再把它拿走。" : "数过的物体会亮起来，重复点也不会多算。")
                     .font(.caption).foregroundStyle(Sprout.muted)
             }
         }
-        .onAppear { beginLesson() }
-        .onChange(of: value) { _, _ in beginLesson() }
+        .onAppear {
+            model.markLearned(.number(value))
+            if let lesson { readNumber(lesson) }
+        }
         .onDisappear { model.stopSpeaking() }
-        .sheet(item: $presentedGame) { GamePlayerView(game: $0).environmentObject(model) }
+        .gameSheet(item: $presentedGame)
     }
     private var zeroBasket: some View {
         VStack(spacing: 14) {
@@ -249,12 +308,6 @@ private struct NumberLessonView: View {
         .padding(20).frame(maxWidth: .infinity)
         .background(Sprout.mint.opacity(0.45), in: RoundedRectangle(cornerRadius: 19))
     }
-    private func beginLesson() {
-        visited = []; hasApple = false
-        model.progress.lastNumber = value
-        model.markLearned(value)
-        if let lesson { readNumber(lesson) }
-    }
     private func readNumber(_ lesson: NumberLesson) {
         model.speak(value == 0 ? "零，一个也没有，用零表示。数字零在数字一的前面。" : "\(lesson.name)，数字\(lesson.name)。\(lesson.name)\(lesson.unit)\(lesson.fruit)")
     }
@@ -267,9 +320,7 @@ private struct NumberLessonView: View {
 struct PinyinView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
-    @State private var selected: PinyinLesson?
-    @State private var tone: PinyinTone?
-    @State private var toneGame: NativeGame?
+    @EnvironmentObject private var navigation: LearningNavigation
     @State private var sourceUnavailable = false
     private var lessons: [PinyinLesson] { model.curriculum?.pinyin.lessons ?? [] }
     var body: some View {
@@ -294,7 +345,7 @@ struct PinyinView: View {
             CourseHeading(eyebrow: "声音也会走小路", title: "四顶声调小帽子", subtitle: "伸出小手，跟着线条比划一下", color: Sprout.purple)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 125), spacing: 12)], spacing: 12) {
                 ForEach(model.curriculum?.pinyin.tones ?? []) { item in
-                    Button { tone = item; model.speak("\(item.name)。\(item.hint)") } label: {
+                    Button { navigation.presentation = .init(content: .tone(item)); model.speak("\(item.name)。\(item.hint)") } label: {
                         VStack(spacing: 10) {
                             TonePath(number: item.number).stroke(Sprout.purple, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)).frame(width: 80, height: 62)
                             Text("\(item.name) \(toneSymbol(item.number))").font(.headline)
@@ -307,31 +358,7 @@ struct PinyinView: View {
             pinyinParentNote
         }
         .navigationTitle("拼音天地")
-        .sheet(item: $selected) { lesson in PinyinLessonView(initialID: lesson.id) }
-        .sheet(item: $tone) { item in
-            CourseSheet(title: "\(item.name)，声音的小路") {
-                CourseHeading(eyebrow: "声音的小路", title: "\(item.name)，\(item.hint.prefix(4))", subtitle: item.hint, color: Sprout.purple)
-                MemorySceneView(subject: .pinyin, symbol: toneSymbol(item.number))
-                Text("伸出手指画一画，再请大人带着读一读。").font(.subheadline).foregroundStyle(Sprout.muted)
-                if let game = model.activities?.games.first(where: { $0.id == "pinyin-tones" }) {
-                    Button("玩声调小滑梯 →") {
-                        model.stopSpeaking(); toneGame = game
-                    }.buttonStyle(.borderedProminent).tint(Sprout.purple)
-                }
-            }
-            .sheet(item: $toneGame) { GamePlayerView(game: $0).environmentObject(model) }
-            .onDisappear { model.stopSpeaking() }
-        }
         .alert("暂时无法打开网页", isPresented: $sourceUnavailable) { Button("知道了", role: .cancel) {} } message: { Text("请稍后重试，学习内容仍可离线使用。") }
-        .onAppear { resumeIfRequested() }
-        .onChange(of: model.resumeSubject) { _, _ in resumeIfRequested() }
-    }
-    private func resumeIfRequested() {
-        guard model.resumeSubject == .pinyin else { return }
-        model.resumeSubject = nil
-        selected = lessons.first { !model.progress.learnedPinyin.contains($0.id) }
-            ?? lessons.first { $0.id == model.progress.lastPinyin }
-            ?? lessons.first
     }
     private var pinyinHero: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -344,13 +371,12 @@ struct PinyinView: View {
     private var pinyinHeroCopy: some View {
         VStack(alignment: .leading, spacing: 14) {
             CourseHeading(eyebrow: "字音里的小小魔法", title: "你好呀，\n拼音朋友！", subtitle: "看看形象小动画，跟着读一读。\n从 a o e 出发，慢慢拼出新世界。", color: Sprout.purple)
-            Button("开始拼音探险 →") { selected = lessons.first { !model.progress.learnedPinyin.contains($0.id) } ?? lessons.first }
-                .buttonStyle(.borderedProminent).tint(Sprout.purple).frame(minHeight: 44)
+            SubjectStartButton(subject: .pinyin)
             Text("14节小课 · 2024新版人教教材顺序").font(.caption).foregroundStyle(Sprout.muted)
         }.frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
     }
     private func lessonCard(_ lesson: PinyinLesson) -> some View {
-        Button { selected = lesson } label: {
+        Button { navigation.open(.pinyin(lesson)) } label: {
             VStack(alignment: .leading, spacing: 20) {
                 HStack { Text("第 \(String(format: "%02d", lesson.number)) 课"); Spacer(); if model.progress.learnedPinyin.contains(lesson.id) { Image(systemName: "checkmark.circle.fill") } }.font(.caption).foregroundStyle(Sprout.purple)
                 Text(lesson.title).font(.system(size: 27, weight: .bold, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1).foregroundStyle(Sprout.ink)
@@ -372,6 +398,27 @@ struct PinyinView: View {
                 }
             }.font(.caption).foregroundStyle(Sprout.muted).padding(.top, 12)
         }.padding(17).background(Sprout.purpleWash.opacity(0.5), in: RoundedRectangle(cornerRadius: 17)).tint(Sprout.purple)
+    }
+}
+
+private struct ToneLessonView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var toneGame: NativeGame?
+    let item: PinyinTone
+
+    var body: some View {
+        CourseSheet(title: "\(item.name)，声音的小路") {
+            CourseHeading(eyebrow: "声音的小路", title: "\(item.name)，\(item.hint.prefix(4))", subtitle: item.hint, color: Sprout.purple)
+            MemorySceneView(subject: .pinyin, symbol: toneSymbol(item.number))
+            Text("伸出手指画一画，再请大人带着读一读。").font(.subheadline).foregroundStyle(Sprout.muted)
+            if let game = model.activities?.games.first(where: { $0.id == "pinyin-tones" }) {
+                Button("玩声调小滑梯 →") {
+                    model.stopSpeaking(); toneGame = game
+                }.buttonStyle(.bordered).tint(Sprout.purple).frame(minHeight: 44)
+            }
+        }
+        .gameSheet(item: $toneGame)
+        .onDisappear { model.stopSpeaking() }
     }
 }
 
@@ -399,54 +446,73 @@ private struct TonePath: Shape {
 private struct PinyinLessonView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var lessonID: String
-    @State private var symbol = ""
-    @State private var finished = false
+    @EnvironmentObject private var navigation: LearningNavigation
+    let lesson: PinyinLesson
+    @State private var symbol: String
     @State private var feedback = "慢慢读，不着急。学会一课就收下一片小叶子。"
-    init(initialID: String) { _lessonID = State(initialValue: initialID) }
-    private var lessons: [PinyinLesson] { model.curriculum?.pinyin.lessons ?? [] }
-    private var lesson: PinyinLesson? { lessons.first { $0.id == lessonID } }
+    private var finished: Bool { model.progress.learnedPinyin.contains(lesson.id) }
     private var item: PinyinItem? { model.curriculum?.pinyin.items.first { $0.symbol == symbol } }
+    private var lessons: [PinyinLesson] { model.curriculum?.pinyin.lessons ?? [] }
+    private var previous: Lesson? { lesson.number > 1 ? .pinyin(lessons[lesson.number - 2]) : nil }
+    private var next: Lesson? { lesson.number < lessons.count ? .pinyin(lessons[lesson.number]) : nil }
+
+    init(lesson: PinyinLesson) {
+        self.lesson = lesson
+        _symbol = State(initialValue: lesson.symbols.first ?? "")
+    }
+
     var body: some View {
-        CourseSheet(title: "拼音小路") {
-            if let lesson {
-                CourseHeading(eyebrow: "拼音小路 · 第 \(lesson.number) / 14 课", title: "你好，\(lesson.title)", subtitle: "先看口型，再跟着大人读一读", color: Sprout.purple)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(lesson.symbols, id: \.self) { value in
-                            Button {
-                                model.stopSpeaking(); symbol = value
-                            } label: { Text(value).font(.system(size: 28, weight: .bold, design: .rounded)).frame(minWidth: 64, minHeight: 62).background(symbol == value ? Sprout.purple : Sprout.purpleWash, in: RoundedRectangle(cornerRadius: 15)).foregroundStyle(symbol == value ? Color.white : Sprout.purple) }
-                                .buttonStyle(.plain).accessibilityAddTraits(symbol == value ? .isSelected : [])
-                        }
+        CourseSheet(title: Lesson.pinyin(lesson).title, closeLabel: finished ? "完成" : "关闭") {
+            CourseHeading(eyebrow: "拼音小路 · 第 \(lesson.number) / 14 课", title: "你好，\(lesson.title)", subtitle: "先看口型，再跟着大人读一读", color: Sprout.purple)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(lesson.symbols, id: \.self) { value in
+                        Button {
+                            model.stopSpeaking(); symbol = value
+                        } label: { Text(value).font(.system(size: 28, weight: .bold, design: .rounded)).frame(minWidth: 64, minHeight: 62).background(symbol == value ? Sprout.purple : Sprout.purpleWash, in: RoundedRectangle(cornerRadius: 15)).foregroundStyle(symbol == value ? Color.white : Sprout.purple) }
+                            .buttonStyle(.plain).accessibilityAddTraits(symbol == value ? .isSelected : [])
                     }
                 }
-                if let item { pinyinDetail(item) }
-                CoursePractice(title: "记忆小剧场 · 看口型记拼音") { MemorySceneView(subject: .pinyin, symbol: symbol) }.id("memory-\(symbol)")
-                if !lesson.readSyllables.isEmpty {
-                    Panel {
-                        Text("整体认读小伙伴").font(.headline).foregroundStyle(Sprout.purple)
-                        Text("整个音节直接读，和声母短音分开体会。").font(.subheadline).foregroundStyle(Sprout.muted)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 65), spacing: 10)], spacing: 10) {
-                            ForEach(lesson.readSyllables, id: \.self) { value in Text(value).font(.system(.title3, design: .rounded, weight: .bold)).padding(10).frame(maxWidth: .infinity).background(Sprout.purpleWash, in: RoundedRectangle(cornerRadius: 10)) }
-                        }
-                    }
-                }
+            }
+            if let item { pinyinDetail(item) }
+            CoursePractice(title: "记忆小剧场 · 看口型记拼音") {
+                MemorySceneView(subject: .pinyin, symbol: symbol).id(symbol)
+            }
+            if !lesson.readSyllables.isEmpty {
                 Panel {
-                    Text(lesson.number < 3 ? "给韵母戴上四声小帽子" : "和大人一起拼一拼").font(.headline).foregroundStyle(Sprout.purple)
-                    ForEach(lesson.spellings, id: \.self) { spelling in Text(spelling).font(.system(.title3, design: .rounded, weight: .medium)).foregroundStyle(Sprout.ink).lineSpacing(5) }
-                    Text(lesson.rule).font(.subheadline).foregroundStyle(Sprout.muted).padding(.top, 4)
+                    Text("整体认读小伙伴").font(.headline).foregroundStyle(Sprout.purple)
+                    Text("整个音节直接读，和声母短音分开体会。").font(.subheadline).foregroundStyle(Sprout.muted)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 65), spacing: 10)], spacing: 10) {
+                        ForEach(lesson.readSyllables, id: \.self) { value in Text(value).font(.system(.title3, design: .rounded, weight: .bold)).padding(10).frame(maxWidth: .infinity).background(Sprout.purpleWash, in: RoundedRectangle(cornerRadius: 10)) }
+                    }
                 }
-                Text("例字读音参考 · \(model.progress.soundEnabled ? "系统中文语音，请结合口型由大人陪读" : "声音已关闭，仍可看提示学习")").font(.caption).foregroundStyle(Sprout.muted)
-                Text(feedback).font(.subheadline).foregroundStyle(finished ? Sprout.green : Sprout.muted).accessibilityIdentifier("pinyinLessonFeedback")
-                ViewThatFits(in: .horizontal) {
-                    HStack { previous(lesson); Spacer(); finish(lesson) }
-                    VStack(alignment: .leading, spacing: 10) { previous(lesson); finish(lesson) }
+            }
+            Panel {
+                Text(lesson.number < 3 ? "给韵母戴上四声小帽子" : "和大人一起拼一拼").font(.headline).foregroundStyle(Sprout.purple)
+                ForEach(lesson.spellings, id: \.self) { spelling in Text(spelling).font(.system(.title3, design: .rounded, weight: .medium)).foregroundStyle(Sprout.ink).lineSpacing(5) }
+                Text(lesson.rule).font(.subheadline).foregroundStyle(Sprout.muted).padding(.top, 4)
+            }
+            Text("例字读音参考 · \(model.progress.soundEnabled ? "系统中文语音，请结合口型由大人陪读" : "声音已关闭，仍可看提示学习")").font(.caption).foregroundStyle(Sprout.muted)
+            if finished {
+                Text("第\(lesson.number)课的小叶子收好啦！").font(.subheadline)
+                    .foregroundStyle(Sprout.green).accessibilityIdentifier("pinyinLessonFeedback")
+                LessonActions(current: .pinyin(lesson), previous: previous, next: next)
+            } else {
+                Text(feedback).font(.subheadline).foregroundStyle(Sprout.muted).accessibilityIdentifier("pinyinLessonFeedback")
+                Button("完成这一课 ✓") {
+                    model.markLearned(.pinyin(lesson))
+                    model.speak("真棒，收下一片拼音小叶子！")
+                }.buttonStyle(BigButton(color: Sprout.purple))
+                if let previous {
+                    Button("上一课") { navigation.open(previous) }
+                        .buttonStyle(.bordered).tint(Sprout.purple).frame(minHeight: 44)
                 }
             }
         }
-        .onAppear { beginLesson() }
-        .onChange(of: lessonID) { _, _ in beginLesson() }
+        .onAppear {
+            model.stopSpeaking()
+            if model.progress.lastPinyin != lesson.id { model.progress.lastPinyin = lesson.id }
+        }
         .onDisappear { model.stopSpeaking() }
     }
     private func pinyinDetail(_ item: PinyinItem) -> some View {
@@ -481,33 +547,13 @@ private struct PinyinLessonView: View {
         if ["ui", "iu", "un"].contains(symbol) { return "\(symbol)是复合韵母的简写形式，跟着例字连起来读。" }
         return ""
     }
-    private func previous(_ lesson: PinyinLesson) -> some View {
-        Button("上一课") { lessonID = "lesson-\(lesson.number - 1)" }.buttonStyle(.bordered).tint(Sprout.purple).disabled(lesson.number == 1).frame(minHeight: 44)
-    }
-    private func finish(_ lesson: PinyinLesson) -> some View {
-        Button(finished ? (lesson.number < 14 ? "认识下一课 →" : "继续复习 →") : "完成这一课 ✓") {
-            if finished {
-                lessonID = lesson.number < 14 ? "lesson-\(lesson.number + 1)" : lessons.first { !model.progress.learnedPinyin.contains($0.id) }?.id ?? "lesson-1"
-            } else {
-                model.markPinyin(lesson.id); finished = true
-                feedback = "第\(lesson.number)课的小叶子收好啦！\(lesson.number == 14 ? "最后一课也读过啦，还可以回头多读几遍。" : "再读一遍，或去认识下一课吧。")"
-                model.speak("真棒，收下一片拼音小叶子！")
-            }
-        }.buttonStyle(.borderedProminent).tint(Sprout.purple).frame(minHeight: 44)
-    }
-    private func beginLesson() {
-        model.stopSpeaking(); symbol = lesson?.symbols.first ?? ""; finished = false
-        feedback = "慢慢读，不着急。学会一课就收下一片小叶子。"
-        model.progress.lastPinyin = lessonID
-    }
 }
 
 struct AlphabetView: View {
     @EnvironmentObject private var model: AppModel
     @State private var groupID = "a-f"
-    @State private var selected: AlphabetLetter?
+    @EnvironmentObject private var navigation: LearningNavigation
     private var alphabet: AlphabetCurriculum? { model.curriculum?.alphabet }
-    private var nextLetter: AlphabetLetter? { alphabet?.letters.first { !model.progress.learnedLetters.contains($0.id) } ?? alphabet?.letters.first }
     var body: some View {
         Page {
             alphabetHero
@@ -532,24 +578,17 @@ struct AlphabetView: View {
             GameLibraryView(subject: .alphabet)
         }
         .navigationTitle("字母森林")
-        .sheet(item: $selected) { letter in AlphabetLessonView(initialID: letter.id) }
-        .onAppear { resumeIfRequested() }
-        .onChange(of: model.resumeSubject) { _, _ in resumeIfRequested() }
-    }
-    private func resumeIfRequested() {
-        guard model.resumeSubject == .alphabet else { return }
-        model.resumeSubject = nil
-        guard let alphabet else { return }
-        let letter = alphabet.letters.first { !model.progress.learnedLetters.contains($0.id) }
-            ?? alphabet.letters.first { $0.id == model.progress.lastLetter }
-            ?? alphabet.letters.first
-        selected = letter
-        if let letter, let group = alphabet.groups.first(where: { $0.letters.contains(letter.id) }) { groupID = group.id }
+        .onChange(of: navigation.presentation?.id, initial: true) { _, _ in
+            if case .lesson(.letter(let letter)) = navigation.presentation?.content,
+               let group = alphabet?.groups.first(where: { $0.letters.contains(letter.id) }) {
+                groupID = group.id
+            }
+        }
     }
     private func letterGrid(_ alphabet: AlphabetCurriculum, columns: Int) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
             ForEach(alphabet.letters.filter { letter in alphabet.groups.first { $0.id == groupID }?.letters.contains(letter.id) ?? false }) { letter in
-                AlphabetCourseCard(letter: letter, learned: model.progress.learnedLetters.contains(letter.id)) { selected = letter }
+                AlphabetCourseCard(letter: letter, learned: model.progress.learnedLetters.contains(letter.id)) { navigation.open(.letter(letter)) }
             }
         }
     }
@@ -562,8 +601,7 @@ struct AlphabetView: View {
     private var alphabetHeroCopy: some View {
         VStack(alignment: .leading, spacing: 14) {
             CourseHeading(eyebrow: "ENGLISH GARDEN · 英文字母", title: "小小字母，\n大声说 Hello!", subtitle: "认识 A–Z，发现大小写的小秘密。\n听一听、描一描，和字母朋友一起玩。", color: Sprout.gold)
-            Button(model.progress.learnedLetters.isEmpty ? "从 A 开始认识 →" : model.progress.learnedLetters.count == 26 ? "再听听字母朋友 →" : "继续认识 \(nextLetter?.id ?? "A") →") { selected = nextLetter }
-                .buttonStyle(.borderedProminent).tint(Sprout.green).frame(minHeight: 44)
+            SubjectStartButton(subject: .alphabet)
             Text("每次认识几个，每天进步一点点").font(.caption).foregroundStyle(Sprout.muted)
         }.frame(minWidth: 210, maxWidth: .infinity, alignment: .leading)
     }
@@ -619,55 +657,49 @@ private struct AlphabetCourseCard: View {
 
 private struct AlphabetLessonView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var letterID: String
-    init(initialID: String) { _letterID = State(initialValue: initialID) }
+    let letter: AlphabetLetter
     private var letters: [AlphabetLetter] { model.curriculum?.alphabet.letters ?? [] }
-    private var letter: AlphabetLetter? { letters.first { $0.id == letterID } }
-    private var index: Int { letters.firstIndex { $0.id == letterID } ?? 0 }
+    private var index: Int { letters.firstIndex { $0.id == letter.id } ?? 0 }
+
     var body: some View {
-        CourseSheet(title: "字母朋友 \(letterID)") {
-            if let letter {
-                CourseHeading(eyebrow: "认识一位字母朋友 · \(index + 1) / 26", title: "你好，我是 \(letter.uppercase) \(letter.lowercase)", subtitle: "大写和小写，都是同一位字母朋友", color: Sprout.gold)
-                HStack(spacing: 18) { letterTile(letter.uppercase, label: "大写朋友", color: Sprout.gold); letterTile(letter.lowercase, label: "小写朋友", color: Sprout.green) }
-                Label(letter.hint, systemImage: "lightbulb").font(.subheadline).foregroundStyle(Sprout.muted)
-                Button {
-                    model.progress.soundEnabled = true; model.speak(letter.id, language: "en-US")
-                } label: { Label(model.progress.soundEnabled ? "听字母名 \(letter.id)" : "开启声音听字母名", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered).tint(Sprout.green)
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 16) {
-                        Text(letter.emoji).font(.system(size: 47)).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 5) { Text("我的单词朋友").font(.caption).foregroundStyle(Sprout.muted); Text(letter.word).font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(Sprout.ink); Text(letter.translation).font(.subheadline).foregroundStyle(Sprout.muted) }
-                        Spacer(minLength: 0)
-                    }
-                    Button {
-                        model.progress.soundEnabled = true; model.speak(letter.word, language: "en-US")
-                    } label: { Label(model.progress.soundEnabled ? "听英文单词" : "开启声音听单词", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered).accessibilityLabel("\(model.progress.soundEnabled ? "听英文单词" : "开启声音听单词") \(letter.word)")
-                }.padding(17).background(Sprout.goldWash, in: RoundedRectangle(cornerRadius: 18))
-                Text(model.progress.soundEnabled ? "听到的是字母的名字。点单词旁的小喇叭，还能听英文单词。" : "声音已关闭，仍然可以看卡片学习。想听英文，点“开启声音听字母名”。").font(.caption).foregroundStyle(Sprout.muted)
-                CoursePractice(title: "记忆小剧场 · 看图记字母") { MemorySceneView(subject: .alphabet, symbol: letter.uppercase + letter.lowercase) }.id("memory-\(letter.id)")
-                CoursePractice(title: "小手写一写 · 大小写一起练") { LessonTracingView(group: "alphabet", symbol: letter.uppercase + letter.lowercase).id(letter.id) }.id("tracing-\(letter.id)")
-                HStack {
-                    Button("上一位朋友") { if index > 0 { letterID = letters[index - 1].id } }.buttonStyle(.bordered).disabled(index == 0).frame(minHeight: 44)
-                    Spacer()
-                    if index < letters.count - 1 {
-                        Button("认识 \(letters[index + 1].id) →") { letterID = letters[index + 1].id }.buttonStyle(.borderedProminent).tint(Sprout.green).frame(minHeight: 44)
-                    } else {
-                        NavigationLink("和字母一起玩 →") { GameLibraryView(subject: .alphabet) }.buttonStyle(.borderedProminent).tint(Sprout.green).frame(minHeight: 44)
-                    }
+        CourseSheet(title: Lesson.letter(letter).title) {
+            CourseHeading(eyebrow: "认识一位字母朋友 · \(index + 1) / 26", title: "你好，我是 \(letter.uppercase) \(letter.lowercase)", subtitle: "大写和小写，都是同一位字母朋友", color: Sprout.gold)
+            HStack(spacing: 18) { letterTile(letter.uppercase, label: "大写朋友", color: Sprout.gold); letterTile(letter.lowercase, label: "小写朋友", color: Sprout.green) }
+            Label(letter.hint, systemImage: "lightbulb").font(.subheadline).foregroundStyle(Sprout.muted)
+            Button {
+                model.progress.soundEnabled = true; model.speak(letter.id, language: "en-US")
+            } label: { Label(model.progress.soundEnabled ? "听字母名 \(letter.id)" : "开启声音听字母名", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered).tint(Sprout.green)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 16) {
+                    Text(letter.emoji).font(.system(size: 47)).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) { Text("我的单词朋友").font(.caption).foregroundStyle(Sprout.muted); Text(letter.word).font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(Sprout.ink); Text(letter.translation).font(.subheadline).foregroundStyle(Sprout.muted) }
+                    Spacer(minLength: 0)
                 }
+                Button {
+                    model.progress.soundEnabled = true; model.speak(letter.word, language: "en-US")
+                } label: { Label(model.progress.soundEnabled ? "听英文单词" : "开启声音听单词", systemImage: "speaker.wave.2").frame(minHeight: 44) }.buttonStyle(.bordered).accessibilityLabel("\(model.progress.soundEnabled ? "听英文单词" : "开启声音听单词") \(letter.word)")
+            }.padding(17).background(Sprout.goldWash, in: RoundedRectangle(cornerRadius: 18))
+            Text(model.progress.soundEnabled ? "听到的是字母的名字。点单词旁的小喇叭，还能听英文单词。" : "声音已关闭，仍然可以看卡片学习。想听英文，点“开启声音听字母名”。").font(.caption).foregroundStyle(Sprout.muted)
+            CoursePractice(title: "记忆小剧场 · 看图记字母") { MemorySceneView(subject: .alphabet, symbol: letter.uppercase + letter.lowercase) }
+            CoursePractice(title: "小手写一写 · 大小写一起练") { LessonTracingView(group: "alphabet", symbol: letter.uppercase + letter.lowercase) }
+            if index == letters.count - 1 {
+                NavigationLink("和字母一起玩 →") { GameLibraryView(subject: .alphabet) }
+                    .buttonStyle(.bordered).frame(minHeight: 44)
             }
+            LessonActions(current: .letter(letter),
+                          previous: index > 0 ? .letter(letters[index - 1]) : nil,
+                          next: index + 1 < letters.count ? .letter(letters[index + 1]) : nil)
         }
-        .onAppear { beginLesson() }
-        .onChange(of: letterID) { _, _ in beginLesson() }
+        .onAppear {
+            model.markLearned(.letter(letter))
+            model.speak(letter.id, language: "en-US")
+        }
         .onDisappear { model.stopSpeaking() }
     }
+
     private func letterTile(_ value: String, label: String, color: Color) -> some View {
         VStack(spacing: 7) { Text(label).font(.caption).foregroundStyle(Sprout.muted); Text(value).font(.system(size: 92, weight: .bold, design: .rounded)).minimumScaleFactor(0.6).foregroundStyle(color) }
             .frame(maxWidth: .infinity, minHeight: 150).padding(12).background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
-    }
-    private func beginLesson() {
-        model.stopSpeaking(); model.progress.lastLetter = letterID; model.markLetter(letterID)
-        model.speak(letterID, language: "en-US")
     }
 }
 

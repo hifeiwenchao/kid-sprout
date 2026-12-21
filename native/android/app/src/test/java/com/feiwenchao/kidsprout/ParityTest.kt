@@ -6,6 +6,47 @@ import java.io.File
 
 class ParityTest {
     private fun asset(name: String) = File("../../shared/$name").readText()
+    @Test fun learningPathStartsAtZeroAndResumesAnOlderRecordWithoutASubject() {
+        val curriculum = Curriculum.decode(asset("curriculum.json"))
+        val start = LearningPath(curriculum, Progress())
+        assertEquals(listOf("numbers", "pinyin", "alphabet"), start.steps.map { it.lesson.subject })
+        assertEquals(Lesson.Number(0), start.recommendation().lesson)
+        assertEquals("开始学习 · 数字 0", start.recommendation().actionLabel)
+        assertEquals(Lesson.Number(0), start.homeRecommendation("alphabet").lesson)
+        assertEquals(Lesson.Letter(curriculum.alphabet.letters.first()), start.recommendation("alphabet").lesson)
+
+        val legacy = ProgressCodec.decode("""{"version":1,"learnedPinyin":["lesson-1","lesson-3"]}""")
+        val path = LearningPath(curriculum, legacy)
+        assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons[1]), path.homeRecommendation("numbers").lesson)
+        assertEquals("继续学习 · 拼音第 2 课", path.recommendation("unknown").actionLabel)
+    }
+
+    @Test fun learningPathFillsGapsAndOffersRealReviewAfterAllSubjects() {
+        val curriculum = Curriculum.decode(asset("curriculum.json"))
+        var progress = Progress(learned = setOf(0, 2, 10), learnedLetters = setOf("A", "C", "Z"))
+        var path = LearningPath(curriculum, progress)
+        assertEquals(Lesson.Number(1), path.recommendation().lesson)
+        assertEquals(Lesson.Letter(curriculum.alphabet.letters[1]), path.homeRecommendation("alphabet").lesson)
+        assertEquals(Lesson.Letter(curriculum.alphabet.letters[1]), path.recommendation("alphabet").lesson)
+        assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons.first()), path.recommendation("pinyin").lesson)
+
+        progress = progress.copy(learned = (0..10).toSet())
+        path = LearningPath(curriculum, progress)
+        assertEquals("复习 · 数字 0", path.steps.first().actionLabel)
+        assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons.first()), path.recommendation("numbers").lesson)
+        progress = progress.copy(learnedPinyin = curriculum.pinyin.lessons.map { it.id }.toSet())
+        path = LearningPath(curriculum, progress)
+        assertEquals(Lesson.Letter(curriculum.alphabet.letters[1]), path.recommendation("pinyin").lesson)
+
+        progress = progress.copy(learnedLetters = curriculum.alphabet.letters.map { it.id }.toSet())
+        path = LearningPath(curriculum, progress)
+        assertTrue(path.steps.all { it.mode == LearningStep.Mode.REVIEW })
+        assertEquals("复习 · 拼音第 1 课", path.homeRecommendation("pinyin").actionLabel)
+        assertEquals(Lesson.Number(0), path.recommendation().lesson)
+        assertEquals("复习 · 字母 A", path.recommendation("alphabet").actionLabel)
+        assertEquals(Lesson.Pinyin(curriculum.pinyin.lessons.first()), path.recommendation("pinyin").lesson)
+    }
+
     @Test fun completeOfflineCatalogAndIntersectionFilters() {
         val library = ActivityLibrary.decode(asset("activities.json"))
         assertEquals(60, library.games.size)
