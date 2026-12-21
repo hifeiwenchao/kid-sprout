@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.random.Random
 
+internal const val TELEMETRY_HOST = "api.feiwenchao.com"
+
 private val gson = Gson()
 private val versionPattern = Regex("[a-zA-Z0-9][a-zA-Z0-9._+-]{0,63}")
 private val uuidPattern = Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
@@ -186,7 +188,7 @@ internal class Telemetry(
             if (!reportsEnabled) return
             if (!event.valid(seconds)) break
             val result = try {
-                send("https://www.feiwenchao.com/api/telemetry/v1/" + endpoint, body)
+                send("https://$TELEMETRY_HOST/api/telemetry/v1/$endpoint", body)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

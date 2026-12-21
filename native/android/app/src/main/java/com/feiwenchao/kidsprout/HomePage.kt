@@ -187,6 +187,6 @@ private fun LazyListScope.wideLearning(vm: AppState) {
         Switch(enabled, onCheckedChange = null)
     }
     Text("开启后，每次成功启动会发送一条记录；出现故障时会发送错误类别和严重程度，帮助我们了解使用情况、修复问题。")
-    Text("数据发往开发者的 www.feiwenchao.com，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。",
+    Text("数据发往开发者的 $TELEMETRY_HOST，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。",
         style = MaterialTheme.typography.bodySmall, lineHeight = 21.sp)
 }

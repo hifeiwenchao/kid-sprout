@@ -56,7 +56,7 @@ struct Report: Codable, Equatable {
             body["event"] = "startup"
         }
         let endpoint = issue == nil ? "report" : "crash"
-        var request = URLRequest(url: URL(string: "https://www.feiwenchao.com/api/telemetry/v1/\(endpoint)")!)
+        var request = URLRequest(url: URL(string: "https://\(Telemetry.host)/api/telemetry/v1/\(endpoint)")!)
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
         request.timeoutInterval = 2
@@ -106,6 +106,7 @@ struct ReportResponse {
 
 /// One owner per application process. Startups are in memory only; failures survive offline launches.
 @MainActor public final class Telemetry: ObservableObject {
+    public nonisolated static let host = "api.feiwenchao.com"
     public static let shared = Telemetry(
         directory: URL.applicationSupportDirectory.appendingPathComponent("SproutDiagnostics", isDirectory: true),
         version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",

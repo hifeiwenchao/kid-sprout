@@ -40,7 +40,7 @@ npm test                         # 验证课程、题库和插画
 
 从旧版升级时，仅在原先两项均已开启的情况下保持开启。若之前只同意其中一项，新开关保持关闭，清除待发日志，不自动扩大授权范围。
 
-仅在首次同意开启后生成本次安装独有的随机 UUID。各端统一使用 `app_id: kid-sprout`，向 `https://www.feiwenchao.com` 发送 JSON：
+仅在首次同意开启后生成本次安装独有的随机 UUID。各端统一使用 `app_id: kid-sprout`，向 `https://api.feiwenchao.com` 发送 JSON。
 
 - `POST /api/telemetry/v1/report`：每次成功启动最多一个事件，失败重试复用原事件编号，退出后不补发。
 - `POST /api/telemetry/v1/crash`：仅发送预设错误类别和必要的诊断字段。离线最多保留 20 条，7 天过期，每次启动最多补发 5 条。

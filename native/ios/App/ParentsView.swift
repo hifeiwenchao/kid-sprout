@@ -11,7 +11,7 @@ private struct ReportingSwitch: View {
             .toggleStyle(.switch).frame(minHeight: 44).accessibilityIdentifier("reportsEnabled")
         Text("开启后，每次成功启动会发送一条记录；出现故障时会发送错误类别、严重程度和可用的崩溃信号，帮助我们了解使用情况、修复问题。")
             .font(.subheadline).lineSpacing(3)
-        Text(verbatim: "数据发往开发者的 www.feiwenchao.com，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。")
+        Text(verbatim: "数据发往开发者的 \(Telemetry.host)，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。")
             .font(.footnote).foregroundStyle(Sprout.muted).lineSpacing(3)
     }
 }
@@ -173,7 +173,7 @@ struct PrivacyPolicyView: View {
             "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
             "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
             "首次启动时，请家长选择是否开启「启动统计与异常日志」。开关默认关闭，拒绝不影响使用。本机会记住选择，家长可随时在「家长区 → 帮助改进萌呀」修改。",
-            "仅在您同意开启后，应用才通过 HTTPS 向开发者的 www.feiwenchao.com 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
+            "仅在您同意开启后，应用才通过 HTTPS 向开发者的 \(Telemetry.host) 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
             "关闭开关会停止发送启动统计和异常日志，并删除待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
         ]),
         ("二、语音与系统功能", [
@@ -192,7 +192,7 @@ struct PrivacyPolicyView: View {
     var body: some View {
         NavigationStack {
             Page {
-                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 20 日")
+                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 21 日")
                 Text("萌呀启蒙（以下简称“本应用”）是一款由个人开发者制作的儿童启蒙学习应用，提供数字、拼音、英文字母、小游戏和画板练习。我们重视孩子和家长的隐私，并按本政策说明数据处理方式。").lineSpacing(6)
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     Panel {

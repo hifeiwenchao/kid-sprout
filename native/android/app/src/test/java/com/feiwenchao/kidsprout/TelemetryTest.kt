@@ -10,6 +10,8 @@ import org.junit.Test
 import java.util.UUID
 
 class TelemetryTest {
+    private val startupUrl = "https://api.feiwenchao.com/api/telemetry/v1/report"
+    private val crashUrl = "https://api.feiwenchao.com/api/telemetry/v1/crash"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val ok = ReportReply.from(200, null, """{"code":0,"message":"ok","data":null}""")
     private var saved: String? = null
@@ -96,7 +98,7 @@ class TelemetryTest {
         reports.record(Issue.DraftWrite)
         assertEquals(2, requests.size)
         val crashRequest = requests.single { it.first.endsWith("/crash") }
-        assertEquals("https://www.feiwenchao.com/api/telemetry/v1/crash", crashRequest.first)
+        assertEquals(crashUrl, crashRequest.first)
         val crash = JsonParser.parseString(crashRequest.second).asJsonObject
         assertEquals("kid-sprout", crash["app_id"].asString)
         assertEquals("android", crash["os"].asString)
@@ -112,7 +114,7 @@ class TelemetryTest {
         restart.start()
         assertEquals(3, requests.size)
         val events = requests.filter { it.first.endsWith("/report") }.map { (url, body) ->
-            assertEquals("https://www.feiwenchao.com/api/telemetry/v1/report", url)
+            assertEquals(startupUrl, url)
             assertTrue(body.toByteArray().size <= 4096)
             val event = JsonParser.parseString(body).asJsonObject
             assertEquals("kid-sprout", event["app_id"].asString)
@@ -130,6 +132,7 @@ class TelemetryTest {
         reports.setReportsEnabled(true)
         reports.start()
         assertEquals(3, requests.size)
+        assertTrue(requests.all { it.first == startupUrl })
         assertEquals(1, requests.toSet().size)
         assertTrue(waits[0] >= 65000)
         assertTrue(waits[1] >= 30000)
@@ -151,6 +154,7 @@ class TelemetryTest {
         reports.start(exits + SystemExit(old - 1, "ignored", Issue.NativeCrash))
         val originals = requests.filter { it.first.endsWith("/crash") }
         assertEquals(5, originals.size)
+        assertTrue(originals.all { it.first == crashUrl })
         requests.clear()
         client().start(exits)
         assertEquals(originals, requests.filter { it.first.endsWith("/crash") })

@@ -3,6 +3,8 @@ import XCTest
 
 final class TelemetryTests: XCTestCase {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let startupURL = "https://api.feiwenchao.com/api/telemetry/v1/report"
+    private let crashURL = "https://api.feiwenchao.com/api/telemetry/v1/crash"
     private let accepted = ReportResponse(status: 200, accepted: true)
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
@@ -114,7 +116,7 @@ final class TelemetryTests: XCTestCase {
         await Task.yield()
         XCTAssertEqual(requests.count, 2)
         let crashRequest = try XCTUnwrap(requests.first { $0.url?.lastPathComponent == "crash" })
-        XCTAssertEqual(crashRequest.url?.absoluteString, "https://www.feiwenchao.com/api/telemetry/v1/crash")
+        XCTAssertEqual(crashRequest.url?.absoluteString, crashURL)
         let crash = try body(crashRequest)
         XCTAssertEqual(crash["level"] as? String, "error")
         XCTAssertNil(crash["event"])
@@ -129,7 +131,7 @@ final class TelemetryTests: XCTestCase {
         await Task.yield()
         XCTAssertEqual(requests.count, 3)
         let request = try XCTUnwrap(requests.last)
-        XCTAssertEqual(request.url?.absoluteString, "https://www.feiwenchao.com/api/telemetry/v1/report")
+        XCTAssertEqual(request.url?.absoluteString, startupURL)
         let startup = try body(request)
         XCTAssertEqual(startup["installation_id"] as? String, crash["installation_id"] as? String)
         XCTAssertNotEqual(startup["event_id"] as? String, crash["event_id"] as? String)
@@ -149,6 +151,7 @@ final class TelemetryTests: XCTestCase {
         client.start(success: true)
         await Task.yield()
         XCTAssertEqual(requests.count, 3)
+        XCTAssertTrue(requests.allSatisfy { $0.url?.absoluteString == startupURL })
         XCTAssertEqual(Set(requests.compactMap(\.httpBody)).count, 1)
         XCTAssertEqual(delays.count, 2)
         XCTAssertTrue(delays.allSatisfy { $0 >= .seconds(65) })
@@ -191,6 +194,7 @@ final class TelemetryTests: XCTestCase {
         for _ in 0..<8 { await Task.yield() }
         let replayed = requests.filter { $0.url?.lastPathComponent == "crash" }
         XCTAssertEqual(replayed.count, 5)
+        XCTAssertTrue(replayed.allSatisfy { $0.url?.absoluteString == crashURL })
         XCTAssertEqual(upgrade.state.pending.count, 15)
         let payload = try body(XCTUnwrap(replayed.first))
         XCTAssertEqual(payload["level"] as? String, "fatal")
