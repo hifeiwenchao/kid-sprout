@@ -15,6 +15,63 @@ final class AppUITests: XCTestCase {
         }
     }
 
+    @MainActor func testLearningNavigationAndSubjectSwitching() {
+        let app = XCUIApplication()
+        launch(app)
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+        let subjects = ["numbers", "pinyin", "alphabet"]
+        let compact = app.frame.width < 700
+        let tabs = ["home", "drawing", "games"].map { app.buttons["nav-\($0)"] }
+        XCTAssertTrue(tabs[0].isSelected)
+        if compact {
+            XCTAssertEqual(tabs.map(\.label), ["学习", "画板", "游戏"])
+            XCTAssertLessThan(tabs[0].frame.midX, tabs[1].frame.midX)
+            XCTAssertLessThan(tabs[1].frame.midX, tabs[2].frame.midX)
+            let cards = subjects.map { app.buttons["subject-\($0)"] }
+            for (index, subject) in subjects.enumerated() {
+                XCTAssertFalse(app.buttons["nav-\(subject)"].exists)
+                XCTAssertTrue(cards[index].isHittable)
+                XCTAssertEqual(cards[index].frame.midY, cards[0].frame.midY, accuracy: 2)
+            }
+        }
+        capture("learning-navigation", app: app)
+        for subject in subjects {
+            navigate(subject, app: app)
+            let identifier = compact ? "subject-\(subject)" : "nav-\(subject)"
+            XCTAssertTrue(app.buttons[identifier].isSelected)
+            XCTAssertEqual(tabs[0].isSelected, compact)
+            XCTAssertEqual(app.buttons["backToLearning"].exists, compact)
+        }
+        capture("subject-switching", app: app)
+        if compact { tap(app.buttons["backToLearning"], app: app) }
+        else { navigate("home", app: app) }
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+        navigate("numbers", app: app)
+        navigate("home", app: app)
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+        for tab in [tabs[1], tabs[2], tabs[0]] {
+            tap(tab, app: app)
+            XCTAssertTrue(tab.isSelected)
+        }
+    }
+
+    @MainActor func testLearningNavigationWithLargeTextAndRotation() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        launch(app)
+        let compact = app.frame.width < 700
+        navigate("alphabet", app: app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let alphabet = app.buttons[compact ? "subject-alphabet" : "nav-alphabet"]
+        XCTAssertTrue(alphabet.waitForExistence(timeout: 5))
+        XCTAssertTrue(alphabet.isSelected)
+        capture("learning-landscape-large-text", app: app)
+        navigate("pinyin", app: app)
+        navigate("home", app: app)
+        XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testHomeLessonReviewAndResume() {
         let app = XCUIApplication()
         launch(app)
@@ -306,7 +363,13 @@ final class AppUITests: XCTestCase {
         tap(action, app: app)
         assertOpenLesson(expected, app: app)
         finishPinyinIfNeeded(app)
-        tap(app.buttons["lessonHome"], app: app)
+        tap(app.buttons["完成"], app: app)
+        if app.frame.width < 700 {
+            XCTAssertTrue(app.buttons["nav-home"].isSelected)
+            let subject = expected.contains("字母") ? "alphabet" : expected.contains("数字") ? "numbers" : "pinyin"
+            XCTAssertTrue(app.buttons["subject-\(subject)"].isSelected)
+        }
+        navigate("home", app: app)
         XCTAssertTrue(app.buttons["continueLearning"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["nextRound"].exists)
         XCTAssertEqual(Int(starCountLabel(app).filter(\.isNumber)), stars + 1)
@@ -577,7 +640,8 @@ final class AppUITests: XCTestCase {
     }
 
     @MainActor private func navigate(_ area: String, app: XCUIApplication) {
-        tap(app.buttons["nav-\(area)"], app: app)
+        let destination = app.buttons["nav-\(area)"]
+        tap(destination.exists ? destination : app.buttons["subject-\(area)"], app: app)
     }
     @MainActor private func openInformation(_ title: String, app: XCUIApplication) {
         if app.buttons["nav-more"].exists { app.buttons["nav-more"].tap() }

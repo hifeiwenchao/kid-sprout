@@ -35,6 +35,6 @@
 
 **接口**　`Area` 和 `Page` 从当前学科推导学习标签，首页使用任务一的学习目标。
 
-- [ ] 在 `AppUITests.swift` 和 `native/android/scripts/learning-flow-smoke.mjs` 验证三个标签的顺序、选科、跨科、返回、转课和宽屏入口。先在六项导航上验证差异。
-- [ ] 更新 `KidSproutApp.swift` 以及 Android 的 `AppState.kt`、`MainActivity.kt` 和 `HomePage.kt`。实现同屏三科、顶部切科、返回学习首页和底栏选中状态，更新客户端说明。
-- [ ] 验证 iPhone、iPad、Android 小屏和宽屏、游戏转课、画板以及大字体，执行原生测试、Release 构建、`npm test` 与资源校验。提交后核对远端并推送。
+- [x] 在 `AppUITests.swift` 和 `native/android/scripts/learning-flow-smoke.mjs` 验证三个标签的顺序、选科、跨科、返回、转课和宽屏入口。先在六项导航上验证差异。
+- [x] 更新 `KidSproutApp.swift` 以及 Android 的 `AppState.kt`、`MainActivity.kt` 和 `HomePage.kt`。实现同屏三科、顶部切科、返回学习首页和底栏选中状态，更新客户端说明。
+- [x] 验证 iPhone、iPad、Android 小屏和宽屏、游戏转课、画板以及大字体，执行原生测试、Release 构建、`npm test` 与资源校验。提交后核对远端并推送。

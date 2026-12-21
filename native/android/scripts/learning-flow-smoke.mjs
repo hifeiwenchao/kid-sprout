@@ -21,7 +21,10 @@ async function refresh() {
   nodes = [...xml.matchAll(/<node [^>]*>/g)].map(([tag]) => {
     const text = tag.match(/text="([^"]+)"/)?.[1] ?? tag.match(/content-desc="([^"]+)"/)?.[1] ?? '';
     const [left, top, right, bottom] = tag.match(/bounds="([^"]+)"/)[1].match(/\d+/g).map(Number);
-    return { text, x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2), height: bottom - top };
+    return {
+      text, x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2), height: bottom - top,
+      selected: tag.includes('selected="true"'), left, top, right, bottom,
+    };
   });
 }
 
@@ -31,7 +34,7 @@ function find(label) {
 
 async function reveal(label) {
   const size = adb('shell', 'wm', 'size').trim().split(' ').at(-1).split('x').map(Number);
-  for (let attempt = 0; attempt < 6 && !find(label); attempt++) {
+  for (let attempt = 0; attempt < 10 && !find(label); attempt++) {
     const x = Math.round(size[0] * 0.8);
     input('swipe', x, Math.round(size[1] * 0.74), x, Math.round(size[1] * 0.39), 420);
     await refresh();
@@ -50,13 +53,55 @@ function stars() {
   return Number(find(/^我的成就，已收获/).text.match(/\d+/)[0]);
 }
 
-async function nextAfterLetterGame() {
-  const number = (await reveal(/^(复习 · )?数字 \d+$/)).text;
-  const pinyin = (await reveal(/^(复习 · )?第 \d+ 课  /)).text;
-  const letter = (await reveal(/^(复习 · )?[A-Z][a-z]  /)).text;
-  if (!letter.startsWith('复习')) return '继续学习 · 字母 ' + letter[0];
-  if (!number.startsWith('复习')) return '继续学习 · ' + number;
-  if (!pinyin.startsWith('复习')) return '继续学习 · 拼音' + pinyin.split('  ')[0];
+function assertSelected(label) {
+  const item = find(label);
+  assert(item, 'Missing ' + label);
+  assert(nodes.some(n => n.selected && n.left <= item.x && n.right >= item.x && n.top <= item.y && n.bottom >= item.y),
+    'Expected selection on ' + label);
+}
+
+function assertHomeNavigation() {
+  const tabs = ['学习', '画板', '游戏'].map(find);
+  assert(tabs.every(Boolean), 'Expected learning, drawing and games tabs');
+  assert(tabs[0].x < tabs[1].x && tabs[1].x < tabs[2].x);
+  assert(tabs.every(tab => tab.y === tabs[0].y));
+  assertSelected('学习');
+  const subjects = ['数字', '拼音', '字母'].map(find);
+  assert(subjects.every(card => card && card.y === subjects[0].y && card.y < tabs[0].y));
+  assert(!find('探索'));
+}
+
+async function checkSubjectNavigation() {
+  assertHomeNavigation();
+  await tap('拼音');
+  for (const subject of ['拼音', '字母', '数字']) {
+    if (subject !== '拼音') await tap(subject);
+    assertSelected('学习');
+    assertSelected(subject);
+  }
+  await tap('返回学习首页');
+  assertHomeNavigation();
+  await tap(/^拼音天地，/);
+  assert(find(/^拼音第 \d+ 课$/));
+  input('keyevent', 'BACK');
+  await refresh();
+  assertSelected('拼音');
+  input('keyevent', 'BACK');
+  await refresh();
+  assertHomeNavigation();
+  await tap('画板');
+  assertSelected('画板');
+  await tap('学习');
+  assertHomeNavigation();
+}
+
+function nextAfterLetterGame() {
+  for (const subject of ['字母森林', '数字乐园', '拼音天地']) {
+    const shortcut = find(new RegExp('^' + subject + '，'));
+    assert(shortcut, 'Missing direct lesson for ' + subject);
+    const action = shortcut.text.split('，')[1];
+    if (!action.startsWith('复习')) return action.replace('开始学习', '继续学习');
+  }
   return '复习 · 字母 A';
 }
 
@@ -79,8 +124,10 @@ adb('shell', 'am', 'start', '-S', '-W', '-n', app + '/.MainActivity');
 await refresh();
 if (find('拒绝并继续')) await tap('拒绝并继续');
 const initialStars = stars();
-const next = await nextAfterLetterGame();
+await checkSubjectNavigation();
+const next = nextAfterLetterGame();
 await tap('游戏');
+assertSelected('游戏');
 await tap('大小写找朋友');
 await completeLetterGame();
 await tap('再玩一次');
@@ -88,6 +135,8 @@ await completeLetterGame();
 await tap(next);
 assert(find(next.split(' · ')[1]));
 await tap('关闭');
+assertSelected('学习');
+assertSelected(next.split(' · ')[1].slice(0, 2));
 await tap('游戏');
 assert(find('最近玩过'));
 assert(!find('再玩一次'));

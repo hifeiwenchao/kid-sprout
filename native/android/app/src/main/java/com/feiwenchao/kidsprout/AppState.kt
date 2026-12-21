@@ -27,11 +27,30 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.exp
 import kotlin.math.sin
 
-// All six learning spaces remain available on every screen size.
-enum class Page(val label:String,val symbol:String) {
-    HOME("探索首页","✦"), NUMBERS("数字乐园","123"), PINYIN("拼音天地","ā"),
-    ALPHABET("字母森林","Aa"), DRAWING("小小画板","✎"), GAMES("游戏大厅","✧"), PARENTS("家长说明","♡")
+enum class Page(val label: String, val symbol: String, val shortLabel: String) {
+    HOME("探索首页", "✦", "学习"),
+    NUMBERS("数字乐园", "123", "数字"),
+    PINYIN("拼音天地", "ā", "拼音"),
+    ALPHABET("字母森林", "Aa", "字母"),
+    DRAWING("小小画板", "✎", "画板"),
+    GAMES("游戏大厅", "✧", "游戏"),
+    PARENTS("家长说明", "♡", "家长");
+
+    val bottomTab: Page get() = if (this in subjects) HOME else this
+
+    companion object {
+        val subjects = listOf(NUMBERS, PINYIN, ALPHABET)
+        val sidebar = entries.filter { it != PARENTS }
+    }
 }
+
+val Lesson.page: Page
+    get() = when (this) {
+        is Lesson.Number -> Page.NUMBERS
+        is Lesson.Pinyin -> Page.PINYIN
+        is Lesson.Letter -> Page.ALPHABET
+    }
+
 class AppState(application:Application):AndroidViewModel(application) {
     internal val reports = (application as SproutApplication).reports
     private val prefs=application.getSharedPreferences("sprout-native-v1",0)
@@ -101,11 +120,7 @@ class AppState(application:Application):AndroidViewModel(application) {
     }
 
     fun openLesson(lesson: Lesson) {
-        val destination = when (lesson) {
-            is Lesson.Number -> Page.NUMBERS
-            is Lesson.Pinyin -> Page.PINYIN
-            is Lesson.Letter -> Page.ALPHABET
-        }
+        val destination = lesson.page
         if (session?.completed == true) leaveGame()
         if (destination == page) stopSpeech() else page = destination
         lessonDialog = lesson

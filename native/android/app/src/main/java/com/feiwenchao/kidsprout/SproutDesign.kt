@@ -21,6 +21,12 @@ import androidx.compose.ui.unit.sp
     else lightColorScheme(primary=Color(0xff52775e),onPrimary=Color.White,secondary=Color(0xff80628f),tertiary=Color(0xff826621),background=Color(0xfffafbf4),surface=Color(0xfffffefa),surfaceVariant=Color(0xfff0f4e7),secondaryContainer=Color(0xffeaf0df),onBackground=Color(0xff344b40),onSurface=Color(0xff344b40),onSurfaceVariant=Color(0xff59684f),outline=Color(0xff86957a),outlineVariant=Color(0xffe0e7d6))
     MaterialTheme(colorScheme=scheme,content=content)
 }
+@Composable internal fun Page.accent(): Color = when (this) {
+    Page.PINYIN -> MaterialTheme.colorScheme.secondary
+    Page.ALPHABET -> MaterialTheme.colorScheme.tertiary
+    else -> MaterialTheme.colorScheme.primary
+}
+
 @Composable fun PageTitle(kicker:String,title:String,subtitle:String){Column(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.padding(bottom=8.dp)){
     Text(kicker,style=MaterialTheme.typography.labelSmall,letterSpacing=.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
     Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
