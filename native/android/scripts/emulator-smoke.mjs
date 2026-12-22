@@ -38,7 +38,7 @@ function draft(){return JSON.parse(run('exec-out','run-as',app,'cat','files/draw
 function progress(){const xml=run('exec-out','run-as',app,'cat','shared_prefs/sprout-native-v1.xml');return JSON.parse(unescape(xml.match(/<string name="progress">([^<]*)<\/string>/)[1]));}
 async function relaunch(){shell('am','force-stop',app);shell('am','start','-n',app+'/.MainActivity');await delay(600);await dump();}
 shell('wm','size','reset');shell('wm','density','reset');shell('cmd','uimode','night','no');
-shell('pm','clear',app);await relaunch();await click('拒绝并继续');assert(has('探索首页'));await snap('phone-home');
+shell('pm','clear',app);await relaunch();assert(has('探索首页'));await snap('phone-home');
 await click('数字');await click('数字4，');
 await click('第4个苹果');await click('第1个苹果');await click('第4个苹果');
 assert(has('已经数到 2 / 4'));await snap('phone-number');

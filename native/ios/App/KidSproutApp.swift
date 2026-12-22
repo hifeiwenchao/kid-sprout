@@ -213,10 +213,10 @@ struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("sprout-appearance") private var appearance: AppAppearance = .system
     @StateObject private var navigation = LearningNavigation()
+    @ObservedObject private var telemetry = Telemetry.shared
     private var area: Area { navigation.area }
     @State private var showAuthor = false
     @State private var showParents = false
-    @State private var showReportChoice = Telemetry.shared.needsInitialChoice
     @State private var showAchievements = false
     var body: some View {
         GeometryReader { geometry in
@@ -247,8 +247,11 @@ struct RootView: View {
         .onAppear {
             Telemetry.shared.start(success: model.curriculum != nil && model.activities != nil)
         }
-        .sheet(isPresented: $showReportChoice) {
-            FirstReportChoice().interactiveDismissDisabled()
+        .sheet(isPresented: Binding(
+            get: { telemetry.shouldPromptCrashChoice },
+            set: { _ in }
+        )) {
+            CrashReportChoice().interactiveDismissDisabled()
         }
         .sheet(isPresented: Binding(
             get: { navigation.presentation != nil },

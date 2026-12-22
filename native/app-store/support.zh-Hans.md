@@ -15,4 +15,4 @@
 
 欢迎家长提出建议、报告问题或反馈无障碍需求：<service@feiwenchao.com>
 
-请参阅[隐私政策](privacy.zh-Hans.md)，了解本地存储和可选的启动统计与异常日志。
+请参阅[隐私政策](privacy.zh-Hans.md)，了解本地存储、默认启动统计和可选的异常日志。

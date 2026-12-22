@@ -175,7 +175,7 @@ private fun LazyListScope.wideLearning(vm: AppState) {
     Panel {
         SectionTitle("帮助改进萌呀")
         Text("本机会记住您的选择。可随时关闭，不影响学习。", lineHeight = 24.sp)
-        ReportingSwitch(client.reportsEnabled, reports::setReportsEnabled)
+        ReportingSwitch(client.crashReportsEnabled, reports::setCrashReportsEnabled)
         if (client.storageFailure) Text("本机未能保存设置或日志，请检查存储空间。", color = MaterialTheme.colorScheme.error)
     }
 }
@@ -183,10 +183,10 @@ private fun LazyListScope.wideLearning(vm: AppState) {
 @Composable internal fun ReportingSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically) {
-        Text("启动统计与异常日志", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+        Text("异常日志发送", Modifier.weight(1f), fontWeight = FontWeight.Bold)
         Switch(enabled, onCheckedChange = null)
     }
-    Text("开启后，每次成功启动会发送一条记录；出现故障时会发送错误类别和严重程度，帮助我们了解使用情况、修复问题。")
+    Text("启动统计默认自动发送。只有打开这个开关后，应用才会发送异常日志，并补报设备上暂存的未过期日志。")
     Text("数据发往开发者的 $TELEMETRY_HOST，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。",
         style = MaterialTheme.typography.bodySmall, lineHeight = 21.sp)
 }

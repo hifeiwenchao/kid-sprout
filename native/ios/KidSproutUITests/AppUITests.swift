@@ -6,13 +6,6 @@ final class AppUITests: XCTestCase {
     @MainActor private func launch(_ app: XCUIApplication) {
         if XCUIDevice.shared.orientation != .portrait { XCUIDevice.shared.orientation = .portrait }
         app.launch()
-        let choice = app.buttons["saveReportChoice"]
-        if choice.waitForExistence(timeout: 2) {
-            XCTAssertEqual(choice.label, "拒绝并继续")
-            XCTAssertEqual(app.switches["reportsEnabled"].value as? String, "0")
-            choice.tap()
-            XCTAssertTrue(choice.waitForNonExistence(timeout: 3))
-        }
     }
 
     @MainActor func testLearningNavigationAndSubjectSwitching() {

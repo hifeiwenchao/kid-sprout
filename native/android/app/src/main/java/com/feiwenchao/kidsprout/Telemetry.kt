@@ -65,6 +65,8 @@ internal data class ReportState(
     val installation: String = "",
     val startup: Boolean = false,
     val since: Long = 0,
+    val crashAllowed: Boolean? = null,
+    val crashDeniedAt: Long = 0,
     val pending: List<Event> = emptyList(),
     val lastExit: Long = 0,
     val retryAt: Long = 0
@@ -90,8 +92,9 @@ internal class Telemetry(
         require(restored.pending.size <= 20 && restored.pending.all { it.issue != null && it.valid(it.timestamp) })
         restored
     }.getOrDefault(ReportState()))
-    val needsInitialChoice get() = !state.initialChoiceMade && state.installation.isEmpty()
-    val reportsEnabled get() = state.startup && state.since > 0
+    val crashReportsEnabled get() = state.crashAllowed == true
+    var shouldPromptCrashChoice by mutableStateOf(false)
+        private set
     var storageFailure by mutableStateOf(false)
         private set
     private var launched = false
@@ -101,8 +104,12 @@ internal class Telemetry(
     private val lastIssue = mutableMapOf<Issue, Long>()
 
     init {
-        // A legacy opt-in for only one report type cannot authorize both.
-        if (state.startup != (state.since > 0)) setReportsEnabled(false)
+        // Migrate the previous unified switch without expanding a prior refusal.
+        if (state.crashAllowed == null && state.initialChoiceMade) {
+            val allowed = state.startup && state.since > 0
+            val migrated = state.copy(crashAllowed = allowed, crashDeniedAt = if (allowed) 0 else seconds)
+            if (persist(gson.toJson(migrated))) state = migrated
+        }
     }
 
     private fun save(next: ReportState): Boolean {
@@ -111,55 +118,60 @@ internal class Telemetry(
         return !storageFailure
     }
 
-    fun chooseReports(enabled: Boolean) {
-        if (needsInitialChoice) setReportsEnabled(enabled)
+    private fun ensureInstallation(): Boolean {
+        if (state.installation.matches(uuidPattern)) return true
+        val next = state.copy(installation = UUID.randomUUID().toString())
+        return save(next)
     }
 
-    fun setReportsEnabled(enabled: Boolean) {
-        if (!needsInitialChoice && state.startup == enabled && (state.since > 0) == enabled) return
-        val installation = if (enabled && state.installation.isEmpty()) UUID.randomUUID().toString() else state.installation
-        val next = ReportState(initialChoiceMade = true, installation = installation,
-            startup = enabled, since = if (enabled) now() else 0)
-        if (!enabled) {
-            startupJob?.cancel()
+    private fun crashChoiceIsAvailable(): Boolean {
+        if (state.crashAllowed == true) return false
+        return state.crashDeniedAt == 0L || now() - state.crashDeniedAt >= 30 * 86_400_000L
+    }
+
+    fun setCrashReportsEnabled(enabled: Boolean): Boolean {
+        if (enabled && !ensureInstallation()) return false
+        val next = if (enabled) {
+            state.copy(crashAllowed = true, crashDeniedAt = 0)
+        } else {
             jobs.values.toList().forEach { it.cancel() }
             jobs.clear()
             lastIssue.clear()
+            state.copy(crashAllowed = false, crashDeniedAt = now(), pending = state.pending.filter { it.issue == null })
         }
-        if (save(next)) reportStartup()
-        else if (!enabled) {
-            // Stop immediately even when preferences cannot be written.
-            if (!needsInitialChoice) runCatching { forget() }
-            state = next
-        }
+        if (!save(next)) return false
+        shouldPromptCrashChoice = false
+        if (enabled) replayPending()
+        return true
     }
 
     // Called only after Compose has drawn the app, never on a background service start.
     fun start(exits: List<SystemExit> = emptyList()) {
         if (launched) return
         launched = true
-        if (reportsEnabled) {
-            val recent = exits.filter {
-                it.issue.fatal && it.whenMs > maxOf(state.since, state.lastExit) &&
-                    it.whenMs in (now() - 604800000)..(now() + 300000) && it.version.matches(versionPattern)
-            }.distinctBy { it.whenMs }.sortedBy { it.whenMs }
-            val pending = (state.pending.filter { it.valid(seconds) } +
-                recent.map { Event(it.whenMs / 1000, it.version, it.issue) }).takeLast(20)
-            val next = state.copy(pending = pending, lastExit = recent.lastOrNull()?.whenMs ?: state.lastExit)
-            if (next == state || save(next)) pending.take(5).forEach(::schedule)
-        }
+        if (!ensureInstallation()) return
+        val recent = exits.filter {
+            it.issue.fatal && it.whenMs > state.lastExit &&
+                it.whenMs in (now() - 604800000)..(now() + 300000) && it.version.matches(versionPattern)
+        }.distinctBy { it.whenMs }.sortedBy { it.whenMs }
+        val pending = (state.pending.filter { it.valid(seconds) } +
+            recent.map { Event(it.whenMs / 1000, it.version, it.issue) }).takeLast(20)
+        val next = state.copy(pending = pending, lastExit = recent.lastOrNull()?.whenMs ?: state.lastExit)
+        if (next != state) save(next)
+        shouldPromptCrashChoice = pending.isNotEmpty() && crashChoiceIsAvailable()
+        if (crashReportsEnabled) replayPending()
         reportStartup()
     }
 
     private fun reportStartup() {
-        if (!launched || !reportsEnabled || startupSent) return
+        if (!launched || !state.installation.matches(uuidPattern) || startupSent) return
         startupSent = true
         val event = Event(seconds, version)
         startupJob = scope.launch { deliver(event) }
     }
 
     fun record(issue: Issue) {
-        if (!reportsEnabled || issue.fatal) return
+        if (issue.fatal) return
         val time = seconds
         if (lastIssue[issue]?.let { time - it in 0..59 } == true) return
         lastIssue[issue] = time
@@ -185,7 +197,7 @@ internal class Telemetry(
         val body = event.body(state.installation)
         for (attempt in 0..2) {
             while (crash && state.retryAt > now()) wait(state.retryAt - now())
-            if (!reportsEnabled) return
+            if (crash && !crashReportsEnabled) return
             if (!event.valid(seconds)) break
             val result = try {
                 send("https://$TELEMETRY_HOST/api/telemetry/v1/$endpoint", body)
@@ -207,5 +219,9 @@ internal class Telemetry(
             wait(backoff + Random.nextLong(1, 801))
         }
         if (crash) save(state.copy(pending = state.pending.filterNot { it.id == event.id }))
+    }
+
+    private fun replayPending() {
+        state.pending.filter { it.issue != null }.take(5).forEach(::schedule)
     }
 }

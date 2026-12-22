@@ -19,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +40,7 @@ class MainActivity:ComponentActivity(){
 
 @Composable fun SproutApp(vm:AppState){
     LaunchedEffect(vm) { vm.reports.start() }
-    if (vm.reports.client.needsInitialChoice) FirstReportChoice(vm.reports)
+    if (vm.reports.client.shouldPromptCrashChoice) CrashReportChoice(vm.reports)
     var author by remember{mutableStateOf(false)}
     var showAchievements by remember{mutableStateOf(false)}
     var fullDrawing by remember{mutableStateOf(false)}
@@ -177,26 +176,25 @@ private val bottomTabs = listOf(
     }
 }
 
-@Composable private fun FirstReportChoice(reports: AndroidReports) {
-    var enabled by rememberSaveable { mutableStateOf(false) }
+@Composable private fun CrashReportChoice(reports: AndroidReports) {
     AlertDialog(
-        onDismissRequest = { reports.chooseReports(false) },
+        onDismissRequest = { reports.setCrashReportsEnabled(false) },
         properties = DialogProperties(dismissOnClickOutside = false),
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("请家长选择") },
+        title = { Text("发现待发送的异常日志") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("帮助改进萌呀", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text("不开启也能正常学习。本机会记住您的选择，您可以在家长区随时修改。")
-                ReportingSwitch(enabled) { enabled = it }
+                Text("是否允许发送？", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("启动统计默认自动发送。只有您允许后，异常日志才会通过 HTTPS 发送。")
                 if (reports.client.storageFailure) {
-                    Text("未能保存，尚未开启。请重试，或关闭开关后继续。", color = MaterialTheme.colorScheme.error)
+                    Text("未能保存选择，请重试。", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { reports.chooseReports(enabled) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (enabled) "同意并继续" else "拒绝并继续")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { reports.setCrashReportsEnabled(false) }, modifier = Modifier.weight(1f)) { Text("暂不发送") }
+                Button(onClick = { reports.setCrashReportsEnabled(true) }, modifier = Modifier.weight(1f)) { Text("允许发送") }
             }
         }
     )

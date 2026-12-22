@@ -44,26 +44,20 @@ internal class AndroidReports(application: Application) {
     @android.annotation.SuppressLint("UseKtx")
     private fun persist(value: String) = prefs.edit().putString("state", value).commit()
 
-    init { if (client.reportsEnabled) monitor(true) }
+    init { monitor(true) }
 
-    fun chooseReports(enabled: Boolean) {
-        if (!client.needsInitialChoice) return
-        client.chooseReports(enabled)
-        if (client.reportsEnabled) monitor(true)
-    }
-
-    fun setReportsEnabled(enabled: Boolean) {
-        client.setReportsEnabled(enabled)
-        monitor(client.reportsEnabled)
+    fun setCrashReportsEnabled(enabled: Boolean) {
+        val saved = client.setCrashReportsEnabled(enabled)
+        if (saved) monitor(true)
     }
 
     fun start() {
         if (started) return
         started = true
         scope.launch {
-            val exits = if (client.reportsEnabled) withContext(Dispatchers.IO) {
+            val exits = withContext(Dispatchers.IO) {
                 runCatching { readExits() }.getOrDefault(emptyList())
-            } else emptyList()
+            }
             client.start(exits)
         }
     }
@@ -91,12 +85,6 @@ internal class AndroidReports(application: Application) {
                 }
             }
             Thread.setDefaultUncaughtExceptionHandler(handler)
-        } else if (!enabled) {
-            if (handler != null && Thread.getDefaultUncaughtExceptionHandler() === handler) {
-                Thread.setDefaultUncaughtExceptionHandler(previous)
-            }
-            handler = null
-            prefs.edit { remove("exit"); remove("exitVersion") }
         }
     }
 

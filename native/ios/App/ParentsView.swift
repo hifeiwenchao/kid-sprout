@@ -7,41 +7,38 @@ private struct ReportingSwitch: View {
     @Binding var enabled: Bool
 
     var body: some View {
-        Toggle("启动统计与异常日志", isOn: $enabled)
-            .toggleStyle(.switch).frame(minHeight: 44).accessibilityIdentifier("reportsEnabled")
-        Text("开启后，每次成功启动会发送一条记录；出现故障时会发送错误类别、严重程度和可用的崩溃信号，帮助我们了解使用情况、修复问题。")
+        Toggle("允许发送异常日志", isOn: $enabled)
+            .toggleStyle(.switch).frame(minHeight: 44).accessibilityIdentifier("crashReportsEnabled")
+        Text("启动统计默认自动发送。只有打开这个开关后，应用才会发送异常日志，并补报设备上暂存的未过期日志。")
             .font(.subheadline).lineSpacing(3)
         Text(verbatim: "数据发往开发者的 \(Telemetry.host)，包含随机安装和事件编号、应用标识、版本、系统类型和时间，不含学习记录或画作。异常日志在本机最多暂存 7 天，关闭后清除待发记录。服务器保留明细 30 天，长期保留安装记录、每日活跃和故障汇总。")
             .font(.footnote).foregroundStyle(Sprout.muted).lineSpacing(3)
     }
 }
 
-struct FirstReportChoice: View {
+struct CrashReportChoice: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var reports = Telemetry.shared
-    @State private var enabled = false
     @State private var showPrivacy = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Label("请家长选择", systemImage: "hand.raised.fill")
+                Label("发现待发送的异常日志", systemImage: "hand.raised.fill")
                     .font(.headline).foregroundStyle(Sprout.green)
-                SectionHeader(title: "帮助改进萌呀", detail: "不开启也能正常学习。本机会记住您的选择，您可以在家长区随时修改。")
-                Panel { ReportingSwitch(enabled: $enabled) }
+                SectionHeader(title: "是否允许发送？", detail: "启动统计仍按默认规则运行。只有您允许后，异常日志才会通过 HTTPS 发送。")
                 Button("查看隐私政策") { showPrivacy = true }.frame(minHeight: 44)
             }.padding(22).frame(maxWidth: 580)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                if reports.storageFailure {
-                    Text("未能保存，尚未开启。请重试，或关闭开关后继续。").font(.footnote).foregroundStyle(Sprout.orange)
-                }
-                Button(enabled ? "同意并继续" : "拒绝并继续") {
-                    reports.chooseReports(enabled)
-                    if !reports.needsInitialChoice { dismiss() }
-                }.buttonStyle(BigButton()).frame(maxWidth: 380)
-                    .accessibilityIdentifier("saveReportChoice")
+                if reports.storageFailure { Text("未能保存选择，请重试。").font(.footnote).foregroundStyle(Sprout.orange) }
+                HStack(spacing: 12) {
+                    Button("暂不发送") { if reports.setCrashReportsEnabled(false) { dismiss() } }
+                        .buttonStyle(BigButton()).accessibilityIdentifier("declineCrashReports")
+                    Button("允许发送") { if reports.setCrashReportsEnabled(true) { dismiss() } }
+                        .buttonStyle(BigButton()).accessibilityIdentifier("allowCrashReports")
+                }.frame(maxWidth: 460)
             }.padding(16).frame(maxWidth: .infinity).background(.regularMaterial)
         }
         .background(Sprout.background).foregroundStyle(Sprout.ink)
@@ -61,7 +58,9 @@ private struct DiagnosticsPanel: View {
         Panel {
             Label("帮助改进萌呀", systemImage: "hand.raised.fill").font(.title3.bold())
             Text("本机会记住您的选择。可随时关闭，不影响学习。").font(.subheadline)
-            ReportingSwitch(enabled: Binding(get: { reports.reportsEnabled }, set: reports.setReportsEnabled))
+            ReportingSwitch(enabled: Binding(get: { reports.crashReportsEnabled }, set: { enabled in
+                _ = reports.setCrashReportsEnabled(enabled)
+            }))
             if reports.storageFailure {
                 Text("本机未能保存设置或日志，请检查存储空间并重试。").foregroundStyle(Sprout.orange)
             }
@@ -172,9 +171,9 @@ struct PrivacyPolicyView: View {
         ("一、我们收集什么信息", [
             "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
             "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
-            "首次启动时，请家长选择是否开启「启动统计与异常日志」。开关默认关闭，拒绝不影响使用。本机会记住选择，家长可随时在「家长区 → 帮助改进萌呀」修改。",
-            "仅在您同意开启后，应用才通过 HTTPS 向开发者的 \(Telemetry.host) 自动发送随机安装和事件编号、应用标识、版本、系统类型、时间。启动统计用于了解安装量及启动次数；异常日志还发送预设错误类别、严重程度和可用的崩溃信号，用于修复故障，不上传原始日志。",
-            "关闭开关会停止发送启动统计和异常日志，并删除待发记录。异常最多在本机暂存 7 天；服务端明细保留 30 天，安装记录、每日活跃和故障汇总长期保留。"
+            "启动统计在主进程成功启动后默认异步发送，不显示首次启动授权弹窗。应用首次运行时在本机随机生成并保存安装编号。",
+            "异常日志单独征得家长允许，只有存在未过期待发日志时才会在启动时询问。允许后才通过 HTTPS 向开发者的 \(Telemetry.host) 发送随机安装和事件编号、应用标识、版本、系统类型、时间及预设异常字段，不上传原始日志。",
+            "拒绝或关闭异常日志会停止发送并清除当前待发记录。拒绝后的 30 天内不会因新日志自动询问，家长仍可在家长区主动允许。异常最多在本机暂存 7 天；服务端明细保留 30 天。"
         ]),
         ("二、语音与系统功能", [
             "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。点击邮箱或导出画作时，由系统打开邮件、分享或保存界面，不会自动发送邮件或画作。"

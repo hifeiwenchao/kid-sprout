@@ -122,7 +122,6 @@ async function completeLetterGame() {
 
 adb('shell', 'am', 'start', '-S', '-W', '-n', app + '/.MainActivity');
 await refresh();
-if (find('拒绝并继续')) await tap('拒绝并继续');
 const initialStars = stars();
 await checkSubjectNavigation();
 const next = nextAfterLetterGame();

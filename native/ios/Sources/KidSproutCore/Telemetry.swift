@@ -104,7 +104,7 @@ struct ReportResponse {
     }
 }
 
-/// One owner per application process. Startups are in memory only; failures survive offline launches.
+/// One owner per application process. Startups are automatic; crash delivery requires separate consent.
 @MainActor public final class Telemetry: ObservableObject {
     public nonisolated static let host = "api.feiwenchao.com"
     public static let shared = Telemetry(
@@ -114,11 +114,13 @@ struct ReportResponse {
     )
 
     struct State: Codable {
-        // Earlier versions saved a valid installation ID only after a parent opted in.
+        // These fields remain decodable for clients upgraded from the unified-consent release.
         var initialChoiceMade: Bool?
         var installation: UUID?
         var startup = false
         var diagnosticsSince: Date?
+        var crashAllowed: Bool?
+        var crashDeniedAt: Date?
         var pending: [Report] = []
         var received: [String] = []
         var retryAfter: Date?
@@ -126,8 +128,8 @@ struct ReportResponse {
 
     @Published private(set) var state: State
     @Published public private(set) var storageFailure = false
-    public var needsInitialChoice: Bool { state.initialChoiceMade != true && state.installation == nil }
-    public var reportsEnabled: Bool { state.startup && state.diagnosticsSince != nil }
+    @Published public private(set) var shouldPromptCrashChoice = false
+    public var crashReportsEnabled: Bool { state.crashAllowed == true }
 
     private let file: URL
     private let version: String
@@ -153,18 +155,20 @@ struct ReportResponse {
         self.send = send
         self.wait = wait
         let saved = try? JSONDecoder().decode(State.self, from: Data(contentsOf: file))
-        if let saved, saved.installation?.isV4 == true {
+        if let saved {
             state = saved
-            // Never expand a legacy opt-in for one kind of data to cover both.
-            if saved.startup != (saved.diagnosticsSince != nil) { setReportsEnabled(false) }
-        } else if let saved, saved.initialChoiceMade == true, !saved.startup, saved.diagnosticsSince == nil {
-            state = State(initialChoiceMade: true)
+            if saved.crashAllowed == nil,
+               saved.initialChoiceMade == true || saved.startup || saved.diagnosticsSince != nil {
+                let allowed = saved.startup && saved.diagnosticsSince != nil
+                state.crashAllowed = allowed
+                state.crashDeniedAt = allowed ? nil : now()
+            }
         } else {
             state = State()
         }
     }
 
-    /// Do not send anything until the per-install ID and consent are durably stored.
+    /// Do not send anything until the per-install ID is durably stored.
     @discardableResult private func save(_ next: State) -> Bool {
         do {
             var folder = file.deletingLastPathComponent()
@@ -177,81 +181,82 @@ struct ReportResponse {
             storageFailure = false
             return true
         } catch {
-            if !next.startup && (state.startup || state.diagnosticsSince != nil) {
-                // Revocation takes precedence over recovering preferences on a full disk.
-                try? FileManager.default.removeItem(at: file)
-                state = next
-            }
             storageFailure = true
             return false
         }
+    }
+
+    private func ensureInstallation() -> Bool {
+        guard state.installation?.isV4 != true else { return true }
+        var next = state
+        next.installation = UUID()
+        return save(next)
+    }
+
+    private var hasPendingCrashReports: Bool {
+        state.pending.contains { $0.issue != nil }
+    }
+
+    private func crashChoiceIsAvailable(at date: Date) -> Bool {
+        guard state.crashAllowed != true else { return false }
+        guard let deniedAt = state.crashDeniedAt else { return true }
+        return date.timeIntervalSince(deniedAt) >= 30 * 86_400
     }
 
     public func start(success: Bool) {
         guard !started else { return }
         started = true
         launched = success
-        if let since = state.diagnosticsSince {
-            if let monitor { MXMetricManager.shared.add(monitor) }
-            var clean = state
-            let current = seconds
-            clean.pending = Array(clean.pending.filter {
-                $0.issue != nil && $0.valid(at: current) && $0.timestamp >= Int(since.timeIntervalSince1970)
-            }.suffix(20))
-            clean.received.removeAll { key in
-                guard let first = key.split(separator: ":").first, let begin = Double(first) else { return true }
-                return begin < Double(current - 604_800)
-            }
-            if clean.pending != state.pending || clean.received != state.received { save(clean) }
-            for report in clean.pending.prefix(replayBudget) {
-                replayBudget -= 1
-                schedule(report)
-            }
+        if let monitor { MXMetricManager.shared.add(monitor) }
+        guard ensureInstallation() else {
             if !success { record(.courseLoad) }
+            return
         }
+        var clean = state
+        let current = seconds
+        clean.pending = Array(clean.pending.filter { $0.issue != nil && $0.valid(at: current) }.suffix(20))
+        clean.received.removeAll { key in
+            guard let first = key.split(separator: ":").first, let begin = Double(first) else { return true }
+            return begin < Double(current - 604_800)
+        }
+        if clean.pending != state.pending || clean.received != state.received { save(clean) }
+        shouldPromptCrashChoice = hasPendingCrashReports && crashChoiceIsAvailable(at: now())
+        if crashReportsEnabled {
+            replayPending()
+        }
+        if !success { record(.courseLoad) }
         reportStartup()
     }
 
-    public func chooseReports(_ enabled: Bool) {
-        if needsInitialChoice { setReportsEnabled(enabled) }
-    }
-
-    public func setReportsEnabled(_ enabled: Bool) {
-        guard needsInitialChoice || state.startup != enabled || (state.diagnosticsSince != nil) != enabled else { return }
-        // Keep both legacy fields in sync in a single atomic write.
-        var next = State(initialChoiceMade: true, installation: state.installation)
+    @discardableResult public func setCrashReportsEnabled(_ enabled: Bool) -> Bool {
+        if enabled && !ensureInstallation() { return false }
+        var next = state
         if enabled {
-            next.installation = state.installation ?? UUID()
-            next.startup = true
-            next.diagnosticsSince = now()
+            next.crashAllowed = true
+            next.crashDeniedAt = nil
         } else {
-            startupTask?.cancel()
+            next.crashAllowed = false
+            next.crashDeniedAt = now()
+            next.pending.removeAll { $0.issue != nil }
             jobs.values.forEach { $0.cancel() }
             jobs.removeAll()
-            lastIssue.removeAll()
         }
-        if !save(next) {
-            guard !enabled else { return }
-            // A full disk must not prevent a refusal or keep monitoring active.
-            state = next
-        }
-        if started, let monitor {
-            if enabled { MXMetricManager.shared.add(monitor) }
-            else { MXMetricManager.shared.remove(monitor) }
-        }
-        reportStartup()
+        guard save(next) else { return false }
+        shouldPromptCrashChoice = false
+        if enabled { replayPending() }
+        return true
     }
 
     private var seconds: Int { Int(now().timeIntervalSince1970) }
     private func reportStartup() {
-        guard launched, reportsEnabled, !startupSent else { return }
+        guard launched, state.installation?.isV4 == true, !startupSent else { return }
         startupSent = true
         let event = Report(id: UUID(), timestamp: seconds, version: version, issue: nil)
         startupTask = Task { await deliver(event) }
     }
 
     public func record(_ issue: SproutIssue) {
-        guard reportsEnabled, issue != .processCrash else { return }
+        guard issue != .processCrash else { return }
         // A full disk should not produce a report for every pencil stroke.
         if let last = lastIssue[issue], now().timeIntervalSince(last) < 60 { return }
         lastIssue[issue] = now()
@@ -259,8 +264,7 @@ struct ReportResponse {
     }
 
     public func recordSystemCrash(begin: Date, end: Date, version: String, signal: Int?, index: Int) {
-        guard let since = state.diagnosticsSince, since <= begin, begin <= end,
-              begin >= now().addingTimeInterval(-604_800) else { return }
+        guard begin <= end, begin >= now().addingTimeInterval(-604_800) else { return }
         let key = "\(begin.timeIntervalSince1970):\(end.timeIntervalSince1970):\(index)"
         guard !state.received.contains(key) else { return }
         let report = Report(id: UUID(), timestamp: Int(end.timeIntervalSince1970), version: version,
@@ -282,7 +286,7 @@ struct ReportResponse {
             guard replayBudget > 0 else { return }
             replayBudget -= 1
         }
-        schedule(event)
+        if event.issue == nil || crashReportsEnabled { schedule(event) }
     }
 
     private func schedule(_ event: Report) {
@@ -290,6 +294,14 @@ struct ReportResponse {
         jobs[event.id] = Task {
             await deliver(event)
             jobs[event.id] = nil
+        }
+    }
+
+    private func replayPending() {
+        replayBudget = 5
+        for report in state.pending.prefix(replayBudget) {
+            replayBudget -= 1
+            schedule(report)
         }
     }
 
@@ -303,7 +315,7 @@ struct ReportResponse {
                 guard delay <= 604_801 else { return }
                 do { try await wait(.seconds(delay)) } catch { return }
             }
-            guard !Task.isCancelled, reportsEnabled else { return }
+            guard !Task.isCancelled, event.issue == nil || crashReportsEnabled else { return }
             if !event.valid(at: seconds) { break }
             let response = (try? await send(request)) ?? ReportResponse(status: 0)
             guard !Task.isCancelled else { return }
