@@ -113,7 +113,7 @@ private struct FeedbackView: View {
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(draft.characterCount > 2000 ? Sprout.orange : Sprout.muted)
             }
-            TextField("请描述遇到的问题或建议，也可以只发截图", text: $draft.content, axis: .vertical)
+            TextField("描述问题或建议，也可只发截图", text: $draft.content, axis: .vertical)
                 .lineLimit(4...8).textFieldStyle(.plain)
                 .padding(14).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Sprout.line))
@@ -147,7 +147,7 @@ private struct FeedbackView: View {
         }
         VStack(alignment: .leading, spacing: 8) {
             Text("联系邮箱（选填）").font(.headline)
-            TextField("方便我们就此反馈联系您", text: $draft.email)
+            TextField("", text: $draft.email)
                 #if os(iOS)
                 .keyboardType(.emailAddress).textInputAutocapitalization(.never)
                 #endif

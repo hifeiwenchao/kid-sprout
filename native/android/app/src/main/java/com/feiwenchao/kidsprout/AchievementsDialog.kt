@@ -15,12 +15,16 @@ import androidx.compose.ui.window.DialogProperties
     Surface(Modifier.fillMaxWidth(.94f).widthIn(max=660.dp).fillMaxHeight(.9f),shape=androidx.compose.foundation.shape.RoundedCornerShape(24.dp)){
         Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             Row{Text("我的小成就 ✦",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);TextButton(dismiss){Text("关闭")}}
-            Text("每一次努力，都闪闪发光。认识 ${vm.progress.learned.size} 个数字 · 完成 ${vm.progress.learnedPinyin.size} 课拼音 · 认识 ${vm.progress.learnedLetters.size} 个字母")
+            Text("数字 ${vm.progress.learned.size}/11 · 拼音 ${vm.progress.learnedPinyin.size}/14 课 · 字母 ${vm.progress.learnedLetters.size}/26")
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 achievements(vm.progress).forEach{badge->item{Panel(tint=if(badge.earned)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant){
                     Row(horizontalArrangement=Arrangement.spacedBy(15.dp)){
                         Text(if(badge.earned)badge.symbol else "♧",fontSize=32.sp)
-                        Column(verticalArrangement=Arrangement.spacedBy(5.dp)){Text(badge.title,fontWeight=FontWeight.Bold);Text(badge.description,style=MaterialTheme.typography.bodySmall);Text(if(badge.earned)"已获得 · 你真棒！" else "等待你来点亮",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)}
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(badge.title, fontWeight = FontWeight.Bold)
+                            Text(badge.description, style = MaterialTheme.typography.bodyMedium)
+                            Text(if (badge.earned) "已获得" else "待点亮", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }}}
             }

@@ -97,8 +97,8 @@ struct DrawingView: View {
 
     var body: some View {
         Page {
-            HStack(alignment: .top, spacing: 15) {
-                SectionHeader(eyebrow: "LITTLE ARTIST · 自由创作", title: "小小画板 ✧", detail: "让想象力，跟着小手自由生长。")
+            HStack(spacing: 15) {
+                SectionHeader(title: "小小画板")
                 Spacer()
                 Button { toggleFullScreen() } label: { Label(expanded ? "退出全屏" : "全屏", systemImage: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.controlSize(.large).accessibilityIdentifier("drawingFullscreen")
                 exportButton
@@ -108,23 +108,21 @@ struct DrawingView: View {
             } paper: {
                 VStack(alignment: .leading, spacing: 16) {
                     DrawingTracingPicker(templates: model.curriculum?.tracingTemplates ?? [], selectedID: board.templateID, select: board.selectTemplate)
-                    HStack(spacing: 9) {
-                        Label("我的画纸", systemImage: "circle.fill").font(.caption).foregroundStyle(Sprout.muted)
-                        Spacer(minLength: 0)
-                        historyButtons
-                    }
+                    HStack(spacing: 9) { historyButtons }.frame(maxWidth: .infinity, alignment: .trailing)
                     DrawingPaperMat {
                         PaperCanvas(board: board, windowChanged: { canvasWindow = $0 }).aspectRatio(10.0 / 7.0, contentMode: .fit).background(.white)
                             .overlay { if board.strokes.isEmpty && board.currentStroke == nil && board.templateID == nil { DrawingEmptyPrompt() } }
                             .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityIdentifier("paper")
                     }
-                    Text(board.templateID == nil ? "选一支喜欢的颜色，画下第一个小灵感吧" : "临摹底稿会保留在作品里；网格和辅助线不会导出。").font(.caption).foregroundStyle(Sprout.muted)
+                    if board.templateID != nil {
+                        Text("导出包含底稿，不含网格和辅助线。").font(.footnote).foregroundStyle(Sprout.muted)
+                    }
                 }
             }
             if let message = board.saveError { feedback(message, error: true) }
+            else { Text("草稿自动保存在本机").font(.footnote).foregroundStyle(.secondary) }
             if let message = board.limitMessage { feedback(message, error: true) }
             if let message = exportMessage { feedback(message, error: board.exportError != nil) }
-            Text("画纸大小固定，调整窗口也不会挤坏画作。作品只保存在这台 Mac。").font(.footnote).foregroundStyle(.secondary)
         }
         .navigationTitle("小小画板")
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in expanded = true }

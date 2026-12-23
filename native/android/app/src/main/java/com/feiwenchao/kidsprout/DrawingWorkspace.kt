@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import kotlin.math.roundToInt
 
@@ -54,26 +53,27 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
         val sideTools=maxWidth>740.dp || (maxWidth>=600.dp && maxHeight<440.dp)
         val tools:@Composable ()->Unit={
             Panel{
-                Text("我的小工具箱 ✦",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                Text("选一支画笔",style=MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("画笔","荧光笔","橡皮擦").forEach{t->FilterChip(tool==t,{tool=t},label={Text(t)})}}
-                Text("给想象一点颜色",style=MaterialTheme.typography.labelLarge)
+                if (sideTools) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("画笔", "荧光笔", "橡皮擦").forEach { name ->
+                            FilterChip(tool == name, { tool = name }, label = { Text(name) })
+                        }
+                    }
+                }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(3.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     drawingPalette.forEachIndexed{index,c->Box(Modifier.size(48.dp).clip(CircleShape).clickable{color=c;if(tool=="橡皮擦")tool="画笔"}.semantics{contentDescription="${colorNames[index]}画笔";selected=color==c},contentAlignment=Alignment.Center){Box(Modifier.size(31.dp).background(Color(c),CircleShape).then(if(color==c)Modifier.border(3.dp,MaterialTheme.colorScheme.onSurface,CircleShape) else Modifier))}}
                 }
                 OutlinedButton(onClick={custom=true}){Text("＋ 自选颜色")}
-                Text("画笔粗细",style=MaterialTheme.typography.labelLarge)
-                Slider(width,{width=it},valueRange=.002f..0.048f,modifier=Modifier.semantics{contentDescription="画笔粗细"})
-                Text("每一笔，都是独一无二的你。",style=MaterialTheme.typography.bodySmall)
+                val widthLabel = if (tool == "橡皮擦") "橡皮大小" else "画笔粗细"
+                Text(widthLabel, style = MaterialTheme.typography.labelLarge)
+                Slider(width,{width=it},valueRange=.002f..0.048f,modifier=Modifier.semantics{contentDescription=widthLabel})
             }
         }
         val paper:@Composable ()->Unit={
-            Text("小小画板 ✧",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp),itemVerticalAlignment=Alignment.CenterVertically){
                 OutlinedButton(toggleFullscreen){Text(if(fullscreen)"退出全屏" else "全屏")}
                 PrimaryButton("保存我的画",save)
             }
-            Text("让想象力，跟着小手自由生长。",style=MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 listOf("free" to "自由画画","numbers" to "数字 0–10","alphabet" to "字母 Aa–Zz").forEach{(group,label)->
                     FilterChip(if(group=="free")template==null else template?.group==group,{vm.editDrawing{selectTemplate(if(group=="free")null else vm.curriculum.tracingTemplates.first{it.group==group}.id)}},label={Text(label)})
@@ -90,7 +90,7 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
                     Text("正在临摹 ${template.label}",fontWeight=FontWeight.Bold)
                     OutlinedButton(onClick={vm.editDrawing{selectTemplate(group[current+1].id)}},enabled=current<group.lastIndex){Text("›")}
                 }
-                Text("切换字符会清空笔迹，误切可撤销找回。",style=MaterialTheme.typography.bodySmall)
+                Text("切换字符会清空笔迹，可撤销。",style=MaterialTheme.typography.bodyMedium)
             }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedButton(onClick={vm.editDrawing{undo()}},enabled=vm.drawing.canUndo){Text("↶ 撤销")}
@@ -113,8 +113,8 @@ private val colorNames=listOf("森林绿","嫩芽绿","阳光黄","橘子橙","�
                     OutlinedButton(onClick={showCompactTools=!showCompactTools},modifier=Modifier.heightIn(min=48.dp)){Text(if(showCompactTools)"收起颜色与粗细" else "颜色与粗细 ▾")}
                 }
             }
-            paper()
             if(showCompactTools)tools()
+            paper()
         }
     }
     if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("换一张空白画纸？")},text={Text("底稿会保留；清空后可以撤销，找回刚才的画。")},confirmButton={TextButton(onClick={vm.editDrawing{clear()};clear=false}){Text("清空画纸")}},dismissButton={TextButton(onClick={clear=false}){Text("再画一会儿")}})

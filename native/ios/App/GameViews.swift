@@ -56,12 +56,11 @@ struct GameCard: View {
                     else { Text(game.symbol).font(.system(size: game.symbol.count > 3 ? 19 : 30)) }
                 }.frame(width: 58, height: 62).background(game.subject.wash, in: RoundedRectangle(cornerRadius: 16))
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("\(game.subject.title) · \(game.skill)").font(.caption).foregroundStyle(Sprout.muted)
                     Text(game.title).font(.headline).foregroundStyle(Sprout.ink)
-                    Text(game.description).font(.caption).lineSpacing(4).foregroundStyle(Sprout.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(game.description).font(.subheadline).foregroundStyle(Sprout.muted).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(Sprout.muted)
-            }.padding(compact ? 16 : 20).frame(maxWidth: .infinity, minHeight: compact ? 100 : 125, alignment: .leading)
+            }.padding(compact ? 14 : 16).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Sprout.panel, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Sprout.line))
         }
         #if os(iOS)
@@ -70,6 +69,7 @@ struct GameCard: View {
         .buttonStyle(SproutCardButton())
         #endif
         .accessibilityIdentifier("game-\(game.id)")
+        .accessibilityHint("\(game.subject.title) · \(game.skill)")
         .gameSheet(item: $presentedGame)
     }
     private var cardAsset: String? {
@@ -91,7 +91,7 @@ struct GameLibraryView: View {
     private var recommended: [NativeGame] { ["numbers-count", "pinyin-listen", "alphabet-match"].compactMap { id in model.activities?.games.first { $0.id == id } } }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if let subject { SectionHeader(eyebrow: "LEARN THROUGH PLAY", title: "\(subject.title) · 玩一会，也学一点", detail: "20 个小游戏，按小小目标慢慢探索。") }
+            if let subject { SectionHeader(title: "\(subject.title) · 小游戏") }
             else {
                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 9) {
                     filterButton("全部学科", value: "all", selected: $selectedSubject)
@@ -100,20 +100,16 @@ struct GameLibraryView: View {
             }
             ViewThatFits(in: .horizontal) { HStack(spacing: 16) { search.frame(minWidth: 170); categoryPicker.frame(minWidth: 160, maxWidth: 230) }; VStack(alignment: .leading, spacing: 14) { search; categoryPicker } }
                 .padding(17).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 17))
-            Text("\(filtered.count) 个小游戏，选一个开始吧").font(.caption).foregroundStyle(Sprout.muted).accessibilityIdentifier("gameFilterStatus")
+            Text("\(filtered.count) 个小游戏").font(.subheadline).foregroundStyle(Sprout.muted).accessibilityIdentifier("gameFilterStatus")
             if subject == nil && selectedSubject == "all" && browsing && !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 13) {
                     Label("最近玩过", systemImage: "clock.arrow.circlepath").font(.headline)
-                    Text("想再试一次？从这里接着玩。")
-                        .font(.caption).foregroundStyle(Sprout.muted)
                     cards(recent)
                 }.padding(18).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 18))
             }
             if subject == nil && selectedSubject == "all" && browsing && !recommended.isEmpty {
                 VStack(alignment: .leading, spacing: 13) {
                     Label("先从这三个开始", systemImage: "sparkles").font(.headline)
-                    Text("数一数、听一听、配一配，选个喜欢的试一试。")
-                        .font(.caption).foregroundStyle(Sprout.muted)
                     cards(recommended)
                 }
             }
@@ -122,7 +118,7 @@ struct GameLibraryView: View {
             } else if browsing {
                 ForEach(NativeSubject.allCases.filter { currentSubject == nil || $0 == currentSubject }) { group in
                     VStack(alignment: .leading, spacing: 20) {
-                        if currentSubject == nil { SectionHeader(title: group.title, detail: "20 个小游戏 · 按练习目标选一选") }
+                        if currentSubject == nil { SectionHeader(title: group.title) }
                         ForEach(Array(gameCategories.dropFirst()), id: \.0) { item in
                             let games = filtered.filter { $0.subject == group && $0.category == item.0 }
                             if !games.isEmpty {
@@ -138,20 +134,24 @@ struct GameLibraryView: View {
         }
     }
     private var search: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("找一找小游戏").font(.caption)
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(Sprout.muted)
-                TextField("游戏名、练习目标…", text: $query)
-                    .textFieldStyle(.plain).submitLabel(.search).accessibilityIdentifier("gameSearch")
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel("清除搜索")
-                }
-            }.padding(12).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11))
-        }
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(Sprout.muted)
+            TextField("游戏名、练习目标…", text: $query)
+                .textFieldStyle(.plain).submitLabel(.search).accessibilityIdentifier("gameSearch")
+                .accessibilityLabel("搜索小游戏")
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).accessibilityLabel("清除搜索")
+            }
+        }.padding(12).frame(minHeight: 44).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11))
     }
-    private var categoryPicker: some View { VStack(alignment: .leading, spacing: 8) { Text("今天想练什么").font(.caption); Picker("练习目标", selection: $category) { ForEach(gameCategories, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 44).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11)).accessibilityIdentifier("gameCategory") } }
+    private var categoryPicker: some View {
+        Picker("练习目标", selection: $category) {
+            ForEach(gameCategories, id: \.0) { Text($0.1).tag($0.0) }
+        }
+        .labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 44)
+        .background(Sprout.panel, in: RoundedRectangle(cornerRadius: 11)).accessibilityIdentifier("gameCategory")
+    }
     private func cards(_ games: [NativeGame]) -> some View { LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14)], spacing: 14) { ForEach(games) { GameCard(game: $0) } } }
     private func filterButton(_ label: String, value: String, selected: Binding<String>) -> some View { Button { selected.wrappedValue = value } label: { Text(label).font(.subheadline.weight(selected.wrappedValue == value ? .semibold : .regular)).padding(.horizontal, 15).frame(minHeight: 44).foregroundStyle(selected.wrappedValue == value ? Sprout.green : Sprout.muted).background(selected.wrappedValue == value ? Sprout.mint : Sprout.panel, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(selected.wrappedValue == value ? Sprout.green : Sprout.line, lineWidth: selected.wrappedValue == value ? 2 : 1)) }.buttonStyle(SproutCardButton()).accessibilityAddTraits(selected.wrappedValue == value ? .isSelected : []) }
 }
@@ -234,7 +234,9 @@ private struct GamePlayerView: View {
                         Text(feedback).font(.subheadline).lineSpacing(5).foregroundStyle(session.solved ? Sprout.green : Sprout.muted).frame(maxWidth: .infinity, alignment: .center).accessibilityIdentifier("gameFeedback")
                         if session.solved { Button(session.index == session.rounds.count - 1 ? "领取小星星" : "下一关 →") { next() }.buttonStyle(BigButton(color: game.subject.accent)).accessibilityIdentifier("nextRound") }
                     }
-                    if game.subject == .pinyin { Text("合成语音播放例字读音参考，不等同于标准拼音音素录音；请配合老师或家长示范。").font(.caption2).foregroundStyle(Sprout.muted) }
+                    if game.subject == .pinyin, round.speech != nil {
+                        Text("例字由系统合成，声母轻短音请家长示范。").font(.footnote).foregroundStyle(Sprout.muted)
+                    }
                 }
             }
             .id(session.completed ? "completed" : round.id)

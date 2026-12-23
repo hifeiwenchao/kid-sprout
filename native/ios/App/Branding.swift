@@ -121,11 +121,9 @@ struct SproutCardButton: ButtonStyle {
     }
 }
 struct SectionHeader: View {
-    var eyebrow: String = ""
     let title: String
     var detail: String = ""
     var body: some View { VStack(alignment: .leading, spacing: 9) {
-        if !eyebrow.isEmpty { Text(eyebrow).font(.caption2.weight(.medium)).tracking(1).foregroundStyle(Sprout.muted).accessibilityHidden(true) }
         Text(title).font(.system(.title2, design: .rounded, weight: .bold))
         if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Sprout.muted).lineSpacing(5) }
     } }

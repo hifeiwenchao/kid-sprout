@@ -60,7 +60,7 @@ import kotlinx.coroutines.delay
                     Text(subjectNames.getValue(game.subject), style = MaterialTheme.typography.labelLarge)
                 }
             }
-            item { PageTitle(game.skill, "${game.symbol} ${game.title}", game.description) }
+            item { PageTitle("${game.symbol} ${game.title}", game.description) }
             item {
                 if (round.mode != "trace") {
                     val finished = if (solved) roundIndex + 1 else roundIndex

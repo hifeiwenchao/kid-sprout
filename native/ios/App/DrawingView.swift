@@ -212,7 +212,6 @@ struct DrawingView: View {
     }
     var body: some View {
         Page {
-            SectionHeader(eyebrow: "LITTLE ARTIST · 自由创作", title: "小小画板 ✧", detail: "让想象力，跟着小手自由生长。")
             HStack {
                 Button { if expanded { dismiss() } else { showFullscreen = true } } label: { Label(expanded ? "退出全屏" : "全屏", systemImage: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.accessibilityIdentifier("drawingFullscreen")
                 Spacer(); exportButton
@@ -222,7 +221,7 @@ struct DrawingView: View {
             } paper: {
                 VStack(alignment: .leading, spacing: 16) {
                     DrawingTracingPicker(templates: model.curriculum?.tracingTemplates ?? [], selectedID: board.templateID, select: board.selectTemplate)
-                    HStack(spacing: 10) { Text("我的画纸").font(.caption).foregroundStyle(Sprout.muted); Spacer(minLength: 0); historyButtons }
+                    HStack(spacing: 10) { historyButtons }.frame(maxWidth: .infinity)
                     DrawingPaperMat {
                         Group {
                             if showFullscreen { Color.white }
@@ -231,10 +230,12 @@ struct DrawingView: View {
                             .overlay { if board.canvas.drawing.strokes.isEmpty && board.templateID == nil { DrawingEmptyPrompt() } }
                             .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityIdentifier("paper")
                     }
-                    Text(board.templateID == nil ? "选一支喜欢的颜色，画下第一个小灵感吧" : "临摹底稿会保留在作品里；网格和辅助线不会导出。").font(.caption).foregroundStyle(Sprout.muted)
+                    if board.templateID != nil {
+                        Text("导出包含底稿，不含网格和辅助线。").font(.footnote).foregroundStyle(Sprout.muted)
+                    }
                 }
             }
-            Text(board.saveError ?? "支持手指与 Apple Pencil · 草稿自动保存 · 作品只保存在这台设备。").font(.footnote).foregroundStyle(board.saveError == nil ? Sprout.muted : Sprout.orange)
+            Text(board.saveError ?? "草稿自动保存在本机").font(.footnote).foregroundStyle(board.saveError == nil ? Sprout.muted : Sprout.orange)
         }
         .navigationTitle("小小画板")
         .accessibilityHidden(showFullscreen)

@@ -27,11 +27,14 @@ import androidx.compose.ui.unit.sp
     else -> MaterialTheme.colorScheme.primary
 }
 
-@Composable fun PageTitle(kicker:String,title:String,subtitle:String){Column(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.padding(bottom=8.dp)){
-    Text(kicker,style=MaterialTheme.typography.labelSmall,letterSpacing=.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-    Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,lineHeight=24.sp)
-}}
+@Composable fun PageTitle(title: String, subtitle: String? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (subtitle != null) {
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 24.sp)
+        }
+    }
+}
 @Composable fun Panel(modifier:Modifier=Modifier,tint:Color=MaterialTheme.colorScheme.surface,content:@Composable ColumnScope.()->Unit){
     OutlinedCard(modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),colors=CardDefaults.outlinedCardColors(containerColor=tint),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(13.dp),content=content)

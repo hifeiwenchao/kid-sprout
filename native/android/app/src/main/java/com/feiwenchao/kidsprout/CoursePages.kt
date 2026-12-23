@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,7 +21,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable fun NumbersPage(vm:AppState){
     var song by remember{mutableStateOf(false)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-        item{PageTitle("01 / NUMBER GARDEN","和数字，交个朋友 🌱","从 1 数到 10，再看看空篮子里藏着的 0。")}
+        item { PageTitle("认识数字", "从 1 数到 10，再认识 0。") }
         item{OutlinedButton(onClick={song=true}){Text("♫ 听首数字儿歌")}}
         item{NumberCatalog(vm)}
         item{Text("已认识 ${vm.progress.learned.size} / 11 个数字朋友",color=MaterialTheme.colorScheme.primary)}
@@ -33,11 +35,15 @@ import androidx.compose.ui.window.DialogProperties
         vm.curriculum.numbersInTeachingOrder.chunked(columns).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
             row.forEach{n->OutlinedCard(onClick={vm.openLesson(Lesson.Number(n.value))},modifier=Modifier.weight(1f),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Column(Modifier.fillMaxWidth().padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)){
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(n.name,style=MaterialTheme.typography.labelLarge);Text(if(n.value in vm.progress.learned)"✓" else "♫",color=MaterialTheme.colorScheme.primary)}
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(n.name, style = MaterialTheme.typography.labelLarge)
+                        if (n.value in vm.progress.learned) {
+                            Text("✓", Modifier.semantics { contentDescription = "已认识" }, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     Text(n.value.toString(),fontSize=68.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                     if(n.value==0)Illustration("empty_basket",Modifier.height(47.dp).fillMaxWidth(),"空篮子，一个也没有")
                     else FlowRow(Modifier.heightIn(min=47.dp),horizontalArrangement=Arrangement.Center,verticalArrangement=Arrangement.spacedBy(2.dp)){repeat(n.value){Illustration(n.motifAsset,Modifier.size(22.dp),null)}}
-                    Text("点击认识 →",style=MaterialTheme.typography.labelSmall)
                 }
             }}
             repeat(columns-row.size){Spacer(Modifier.weight(1f))}
@@ -81,14 +87,18 @@ import androidx.compose.ui.window.DialogProperties
 @Composable fun PinyinPage(vm:AppState){
     val data=vm.curriculum.pinyin
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-        item{PageTitle("02 / PINYIN LAND","听见声音，认识拼音 🌷","${data.edition} · 按 14 课循序渐进，听例字，看看口型，再试着拼一拼。")}
+        item { PageTitle("认识拼音") }
         item{Text("已完成 ${vm.progress.learnedPinyin.size} / 14 课",color=MaterialTheme.colorScheme.primary)}
         item{Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
             data.lessons.forEach{lesson->OutlinedCard(onClick={vm.openLesson(Lesson.Pinyin(lesson))},shape=RoundedCornerShape(18.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
-                    Text("${lesson.number}".padStart(2,'0'),fontSize=23.sp,color=MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){Text("第 ${lesson.unit} 单元 · 第 ${lesson.number} 课",style=MaterialTheme.typography.labelSmall);Text(lesson.title,fontSize=25.sp,fontWeight=FontWeight.Bold);if(lesson.readSyllables.isNotEmpty())Text("整体认读：${lesson.readSyllables.joinToString(" ")}",style=MaterialTheme.typography.bodySmall)}
-                    Text(if(lesson.id in vm.progress.learnedPinyin)"✓" else "›",fontSize=23.sp,color=MaterialTheme.colorScheme.primary)
+                    Text("第 ${lesson.number} 课", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+                    Text(lesson.title, Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    if (lesson.id in vm.progress.learnedPinyin) {
+                        Text("✓", Modifier.semantics { contentDescription = "已学过" }, fontSize = 23.sp, color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Text("›", fontSize = 23.sp, color = MaterialTheme.colorScheme.secondary)
+                    }
                 }
             }}
         }}
@@ -104,7 +114,21 @@ import androidx.compose.ui.window.DialogProperties
                 }
             }}
         }}
-        item{Panel{Text("教材课次参考",fontWeight=FontWeight.Bold);data.sources.forEach{s->Text("${s.title}\n${s.url}\n${s.note}",style=MaterialTheme.typography.bodySmall,lineHeight=23.sp)};Text("口型、例字和游戏为自主制作，不使用教材原图。",style=MaterialTheme.typography.bodySmall)}}
+        item {
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            Panel {
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (expanded) "收起课次与读音说明" else "查看课次与读音说明")
+                }
+                if (expanded) {
+                    Text("按${data.edition}的课次编排。口型、例字和游戏为自主制作。")
+                    Text("拼音例字由系统合成，仅供参考。声母轻短音请家长或老师示范。")
+                    data.sources.forEach { source ->
+                        Text("${source.title}\n${source.url}\n${source.note}", style = MaterialTheme.typography.bodyMedium, lineHeight = 23.sp)
+                    }
+                }
+            }
+        }
         item{SubjectGames(vm,"pinyin")}
     }
 }
@@ -119,15 +143,17 @@ import androidx.compose.ui.window.DialogProperties
             Text(if(pinyin.kind=="initial")"声母" else "韵母",style=MaterialTheme.typography.labelLarge)
             Text("口型小提示",fontWeight=FontWeight.Bold);Text(pinyin.hint,lineHeight=26.sp)
             Text("${pinyin.example}  ·  ${pinyin.examplePinyin}",fontSize=23.sp)
-            if(pinyin.symbol!="o")SpeechButton(vm,"♫ 听例字读音参考",pinyin.speech)
+            if (pinyin.symbol != "o") SpeechButton(vm, "♫ 听例字", pinyin.speech)
             pinyin.referenceNote?.let{Text(it,lineHeight=25.sp,color=MaterialTheme.colorScheme.primary)}
-            Text("合成语音是例字读音参考，不等同于标准拼音音素录音。声母轻短音请家长示范。",style=MaterialTheme.typography.bodySmall,lineHeight=23.sp)
         }}
         item{Panel{
             Text("第 ${lesson.unit} 单元 · 第 ${lesson.number} 课",style=MaterialTheme.typography.labelLarge)
             Text(lesson.title,fontSize=30.sp,fontWeight=FontWeight.Bold)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){lesson.symbols.forEach{s->FilterChip(selected==s,{vm.stopSpeech();selected=s},label={Text(s,fontSize=29.sp)})}}
-            if(lesson.readSyllables.isNotEmpty()){Text("整体认读音节",fontWeight=FontWeight.Bold);Text(lesson.readSyllables.joinToString("   "),fontSize=24.sp);Text("这些音节作为整体认读，请听家长或老师示范。",style=MaterialTheme.typography.bodySmall)}
+            if (lesson.readSyllables.isNotEmpty()) {
+                Text("整体认读音节", fontWeight = FontWeight.Bold)
+                Text(lesson.readSyllables.joinToString("   "), fontSize = 24.sp)
+            }
             Text("拼读小提示",fontWeight=FontWeight.Bold)
             Text(lesson.rule,lineHeight=26.sp)
             lesson.spellings.forEach{Text(it,fontSize=19.sp,lineHeight=29.sp)}
@@ -141,7 +167,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable fun AlphabetPage(vm:AppState){
     val data=vm.curriculum.alphabet
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-        item{PageTitle("03 / ALPHABET FOREST","和字母，成为新朋友 🍃","26 位字母朋友，带着大小写和简单的单词，等你来打招呼。")}
+        item { PageTitle("认识字母") }
         item{Text("已认识 ${vm.progress.learnedLetters.size} / 26 个字母",color=MaterialTheme.colorScheme.primary)}
         data.groups.forEach{group->item{Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
             SectionTitle(group.label)
@@ -156,9 +182,13 @@ import androidx.compose.ui.window.DialogProperties
         letters.chunked(columns).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
             row.forEach{l->OutlinedCard(onClick={vm.openLesson(Lesson.Letter(l))},modifier=Modifier.weight(1f),shape=RoundedCornerShape(17.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Column(Modifier.fillMaxWidth().padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text(l.uppercase+l.lowercase,fontSize=31.sp,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(l.uppercase + l.lowercase, fontSize = 31.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        if (l.id in vm.progress.learnedLetters) {
+                            Text(" ✓", Modifier.semantics { contentDescription = "已认识" }, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     Text(l.emoji,fontSize=28.sp);Text(l.word,style=MaterialTheme.typography.labelLarge)
-                    Text(if(l.id in vm.progress.learnedLetters)"已认识 ✓" else "点我认识",style=MaterialTheme.typography.labelSmall)
                 }
             }}
             repeat(columns-row.size){Spacer(Modifier.weight(1f))}

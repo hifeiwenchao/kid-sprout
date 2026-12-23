@@ -57,8 +57,6 @@ class MainActivity:ComponentActivity(){
             Row(Modifier.fillMaxSize()){
                 if(wide && !fullDrawing) Column(Modifier.width(218.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface).padding(18.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text("🌱  萌呀启蒙",fontSize=23.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(vertical=20.dp))
-                    Text("KID SPROUT · 快乐长大",style=MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.height(12.dp));Text("学习地图",style=MaterialTheme.typography.labelMedium)
                     Page.sidebar.forEach{destination ->
                         Surface(onClick={vm.page=destination},modifier=Modifier.semantics{selected=vm.page==destination},shape=RoundedCornerShape(12.dp),color=if(vm.page==destination)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface){
                             Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -66,7 +64,7 @@ class MainActivity:ComponentActivity(){
                             }
                         }
                     }
-                    Spacer(Modifier.height(22.dp));Panel{Text("每一点好奇\n都会长大",fontWeight=FontWeight.Bold,fontSize=19.sp);Text("已收获 ${vm.progress.stars} 颗小星星",style=MaterialTheme.typography.bodySmall)}
+                    Panel { Text("已收获 ${vm.progress.stars} 颗小星星", style = MaterialTheme.typography.titleMedium) }
                     TextButton(onClick={vm.page=Page.PARENTS}){Text("♡  家长陪伴说明")}
                     TextButton(onClick={author=true}){Text("关于作者 ↗")}
                 }
@@ -118,7 +116,6 @@ class MainActivity:ComponentActivity(){
     if(showAchievements)AchievementsDialog(vm){showAchievements=false}
     if(author && !feedback)AlertDialog(onDismissRequest={author=false},title={Text("关于作者")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Text("萌呀启蒙，最初是我为自家娃制作的小小学习空间。希望用温柔的画面和轻松的小游戏，让孩子在家长陪伴下保留好奇、快乐探索。")
-        Text("欢迎提出建议，或反馈使用中遇到的问题。")
         OutlinedButton(onClick = { feedback = true }) { Text("意见反馈") }
     }},confirmButton={TextButton(onClick={author=false}){Text("回到学习")}})
     if (feedback) FeedbackDialog { feedback = false }

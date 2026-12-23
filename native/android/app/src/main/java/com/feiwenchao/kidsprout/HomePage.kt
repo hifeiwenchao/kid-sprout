@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
@@ -34,13 +35,21 @@ import androidx.compose.ui.unit.sp
         } else {
             wideLearning(vm)
         }
-        item{SectionTitle("玩一会儿，也学一点","在小游戏里收获快乐和小星星")}
+        item { SectionTitle("精选游戏") }
         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             listOf("numbers-count","pinyin-listen","alphabet-match").mapNotNull{id->vm.activities.games.find{it.id==id}}.forEach{game->GameCard(game,Modifier.fillMaxWidth()){vm.startGame(game)}}
         }}
-        item{Panel(tint=MaterialTheme.colorScheme.secondaryContainer){Text("✎  把今天的想象，画下来",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("拿起画笔涂一涂，也可以描描数字和大小写字母。")
-            PrimaryButton("打开小小画板 →",{vm.page=Page.DRAWING})}}
-        item{Text("🌱 免费 · 离线可用 · 无广告\n建议家长陪伴，探索一会儿，也别忘了休息。",style=MaterialTheme.typography.bodySmall,lineHeight=23.sp)}
+        item {
+            FilledTonalButton(
+                onClick = { vm.page = Page.DRAWING },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
+                shape = RoundedCornerShape(19.dp)
+            ) {
+                Icon(Icons.Default.Brush, null)
+                Text("小小画板", Modifier.weight(1f).padding(horizontal = 14.dp), style = MaterialTheme.typography.titleLarge)
+                Icon(Icons.Default.ChevronRight, null)
+            }
+        }
     }
 }
 
@@ -112,7 +121,7 @@ private fun LazyListScope.wideLearning(vm: AppState) {
     val path = vm.learningPath
     val recommended = path.homeRecommendation(vm.lastSubject)
     item {
-        Text("今天，也有新发现 ✦", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("今天学什么？", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     }
     item {
         Panel {
@@ -129,44 +138,58 @@ private fun LazyListScope.wideLearning(vm: AppState) {
             }
         }
     }
-    item{SectionTitle("选择一个学习空间","三片小天地，装满新的好奇心")}
+    item { SectionTitle("选一门课") }
     item{BoxWithConstraints{
         val columns=if(maxWidth>=700.dp)3 else 1
         val cardWidth=(maxWidth-12.dp*(columns-1))/columns
         FlowRow(maxItemsInEachRow=columns,horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            listOf(Triple(Page.NUMBERS,"1 2 3","从 1 数到 10，再认识 0"),Triple(Page.PINYIN,"a o e","听听声音，慢慢拼读"),Triple(Page.ALPHABET,"Aa Bb Cc","认识字母，发现新单词")).forEachIndexed{index,(page,art,note)->
+            Page.subjects.forEach { page ->
                 OutlinedCard(onClick={vm.page=page},modifier=Modifier.width(cardWidth),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
                     Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text("0${index+1}  ·  ${page.label}",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(page.label,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                        Text(note,style=MaterialTheme.typography.bodyMedium)
-                        Text(art,fontSize=39.sp,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(page.label, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.ChevronRight, null, tint = page.accent())
+                        }
+                        Text(if (page == Page.PINYIN) "ā ō ē" else page.symbol,
+                            fontSize = 39.sp, color = page.accent(), fontWeight = FontWeight.Bold)
                         val (learned, total) = subjectProgress(vm, page)
-                        LinearProgressIndicator(progress={learned.toFloat()/total},modifier=Modifier.fillMaxWidth())
-                        Text("已认识 $learned / $total  ·  20 个小游戏  →",style=MaterialTheme.typography.labelMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LinearProgressIndicator(progress = { learned.toFloat() / total }, modifier = Modifier.weight(1f), color = page.accent())
+                            Text("$learned / $total", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
         }
     }}
-    item{Panel(tint=MaterialTheme.colorScheme.secondaryContainer){
-        BoxWithConstraints { val showArt=maxWidth>=520.dp
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(14.dp)){
-                Text("小小的探索，大大的世界",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text("认识数字，拼读声音，和字母一起发现新朋友。",lineHeight=26.sp)
-            }
-            if(showArt) Illustration("number_garden",Modifier.widthIn(max=220.dp).weight(.7f).height(165.dp),null)
-        }}
-    }}
 }
 @Composable private fun ContinueRow(title:String,lesson:String,onClick:()->Unit){OutlinedButton(onClick,modifier=Modifier.fillMaxWidth().heightIn(min=64.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(13.dp)){Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(title,fontWeight=FontWeight.Bold);Text(lesson,style=MaterialTheme.typography.bodyMedium)};Text("→")}}
 @Composable fun ParentsPage(vm: AppState, author: () -> Unit, feedback: () -> Unit){LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(24.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-    item{PageTitle("家长区 · 陪伴是最好的启蒙","陪孩子，一点点长大","不急着学会，先享受发现的快乐。")}
-    item{Panel{SectionTitle("学习小记录");Text("数字 ${vm.progress.learned.size}/11 · 拼音 ${vm.progress.learnedPinyin.size}/14 课 · 字母 ${vm.progress.learnedLetters.size}/26");Text("游戏通关 ${vm.progress.stars} 次 · 来探索过 ${vm.progress.visitDates.size} 天");Text("课程完成与游戏奖励分别保存。学习记录和画作仅保存在当前安装，卸载后会移除；没有账号、广告或内购。",lineHeight=25.sp)}}
+    item {
+        Panel {
+            SectionTitle("学习小记录")
+            Text("数字 ${vm.progress.learned.size}/11 · 拼音 ${vm.progress.learnedPinyin.size}/14 课 · 字母 ${vm.progress.learnedLetters.size}/26")
+            Text("游戏通关 ${vm.progress.stars} 次 · 来探索过 ${vm.progress.visitDates.size} 天")
+            Text("学习记录和画作仅保存在本机，卸载后会移除。")
+        }
+    }
     item { DiagnosticsPanel(vm.reports) }
-    item{Panel{Row(verticalAlignment=Alignment.CenterVertically){Text("中英文点读",Modifier.weight(1f),fontWeight=FontWeight.Bold);Switch(vm.progress.speech,{vm.setSpeech(it)})};Text(vm.speechStatus);Text("拼音使用合成语音播放例字读音参考，不等同于标准拼音音素录音。声母轻短音请配合老师或家长示范。字母名和单词使用英语声音。",lineHeight=25.sp)}}
-    item{Panel{SectionTitle("轻松学，慢慢长大");Text("低龄孩子可以先认识数字与字母，拼音按入学准备情况循序渐进。答错可以再试，不扣分；描画不自动判断字形，也不额外累计奖励。",lineHeight=25.sp);Text("记忆小剧场播放后自动停下，支持重播；系统关闭动画时展示静态图。请在纸上继续练写，注意休息。",lineHeight=25.sp)}}
+    item {
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("中英文点读", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Switch(vm.progress.speech, vm::setSpeech)
+            }
+            Text(vm.speechStatus)
+            Text("拼音例字由系统合成，仅供参考。声母轻短音请家长或老师示范。", lineHeight = 25.sp)
+        }
+    }
+    item {
+        Panel {
+            SectionTitle("一起学习的小建议")
+            Text("可以先认识数字和字母，准备好了再学拼音。答错可重试，描画练习不评分。", lineHeight = 25.sp)
+        }
+    }
     item {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PrimaryButton("意见反馈", feedback, Modifier.weight(1f))

@@ -267,9 +267,8 @@ struct RootView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Image(systemName: "leaf.fill").font(.system(size: 28)).foregroundStyle(Sprout.green)
-                VStack(alignment: .leading, spacing: 5) { Text("萌呀启蒙").font(.title3.bold()); Text("SPROUT · 每天一点点").font(.system(size: 8)).tracking(1).foregroundStyle(Sprout.muted) }
+                Text("萌呀启蒙").font(.title3.bold())
             }.padding(.vertical, 16)
-            Text("学习地图 / LET’S EXPLORE").font(.system(size: 9, weight: .medium)).foregroundStyle(Sprout.muted).padding(.top, 14)
             ForEach(Area.sidebar) { destination in
                 Button { navigation.area = destination } label: {
                     HStack(spacing: 12) {
@@ -285,13 +284,12 @@ struct RootView: View {
             }
             Spacer(minLength: 10)
             VStack(alignment: .leading, spacing: 12) {
-                Label("每一点进步，都在发芽", systemImage: "sparkles").font(.caption.bold())
-                Text("认识了 \(model.progress.learnedNumbers.count + model.progress.learnedPinyin.count + model.progress.learnedLetters.count) 位新朋友").font(.caption2).foregroundStyle(Sprout.muted)
-                ProgressView(value: Double(model.progress.learnedNumbers.count + model.progress.learnedPinyin.count + model.progress.learnedLetters.count), total: 51).tint(Sprout.green)
+                let learned = model.progress.learnedNumbers.count + model.progress.learnedPinyin.count + model.progress.learnedLetters.count
+                Label("已学 \(learned) / 51", systemImage: "sparkles").font(.subheadline.bold())
+                ProgressView(value: Double(learned), total: 51).tint(Sprout.green)
             }.padding(16).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 17))
             Button { showParents = true } label: { Label("给爸爸妈妈的话", systemImage: "heart").font(.subheadline).frame(minHeight: 44) }.buttonStyle(SproutCardButton())
             Button { showAuthor = true } label: { Label("关于作者", systemImage: "person.crop.circle").font(.subheadline).frame(minHeight: 44) }.buttonStyle(SproutCardButton())
-            Text("愿每一份好奇，都被温柔看见。").font(.system(size: 9)).foregroundStyle(Sprout.muted)
         }.padding(16)
         }.background(Sprout.panel)
     }
@@ -375,7 +373,7 @@ struct RootView: View {
         case .pinyin: PinyinView()
         case .alphabet: AlphabetView()
         case .drawing: DrawingView()
-        case .games: Page { SectionHeader(eyebrow: "THE PLAYROOM", title: "把学习，变成一场游戏", detail: "60 个小小挑战。不计时、不比较，试一试就很棒。"); GameLibraryView() }
+        case .games: Page { GameLibraryView() }
         case .parents: ParentsView()
         }
     }
@@ -392,22 +390,22 @@ struct ExploreView: View {
             if compact {
                 compactLearning
             } else {
-                SectionHeader(eyebrow: "HELLO, LITTLE EXPLORER", title: "嗨，小小探险家 ☀", detail: "今天的小发现，会长成明天的大本领。")
+                SectionHeader(title: "今天学什么？")
                 continuing
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { heroCopy.frame(minWidth: 270); heroArt.frame(minWidth: 240, maxWidth: 400) }
-                    VStack(alignment: .leading, spacing: 12) { heroCopy; heroArt.frame(height: 210) }
-                }.padding(26).background(Sprout.yellow, in: RoundedRectangle(cornerRadius: 25))
-                SectionHeader(eyebrow: "PICK A LITTLE ADVENTURE", title: "今天，想去哪里玩？", detail: "三片小天地，慢慢探索就好")
+                SectionHeader(title: "选一门课")
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) {
                     ForEach(NativeSubject.allCases) { subject in subjectCard(subject) }
                 }
             }
             featured
             Button { navigation.area = .drawing } label: {
-                HStack(spacing: 18) { Image(systemName: "pencil.and.scribble").font(.system(size: 35)); VStack(alignment: .leading, spacing: 6) { Text("小小画板").font(.title3.bold()); Text("让想象力，跟着小手自由生长。").font(.caption) }; Spacer(); Image(systemName: "arrow.right") }.padding(23).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 19))
+                HStack(spacing: 18) {
+                    Image(systemName: "pencil.and.scribble").font(.title)
+                    Text("小小画板").font(.title3.bold())
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                }.padding(20).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 19))
             }.buttonStyle(.plain).foregroundStyle(Sprout.green)
-            Text("每天 5–10 分钟 · 陪伴，是最好的启蒙").font(.caption).foregroundStyle(Sprout.muted).frame(maxWidth: .infinity).padding(.vertical, 12)
         }
     }
     @ViewBuilder private var compactLearning: some View {
@@ -476,26 +474,19 @@ struct ExploreView: View {
                 .buttonStyle(BigButton()).accessibilityIdentifier("continueLearning")
         }
     }
-    private var heroCopy: some View {
-        VStack(alignment: .leading, spacing: 17) {
-            Text("✦ 好奇的小脑袋，欢迎来到").font(.caption).foregroundStyle(Sprout.gold)
-            Text("小小的你，\n有大大的探索力。").font(.system(size: 34, weight: .bold, design: .rounded)).fixedSize(horizontal: false, vertical: true)
-            Text("认数字、学拼音、读字母。\n把每一个「我会啦」，装进成长的小口袋。").font(.subheadline).lineSpacing(6)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-    private var heroArt: some View {
-        ZStack(alignment: .topTrailing) { NativeIllustration(name: "number_garden"); Text("A a").font(.system(size: 56, weight: .bold, design: .rounded)).foregroundStyle(Sprout.gold).rotationEffect(.degrees(8)).offset(y: -10); Text("ā").font(.system(size: 60, weight: .medium, design: .serif)).foregroundStyle(Sprout.purple).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing) }.accessibilityHidden(true)
-    }
     private func subjectCard(_ subject: NativeSubject) -> some View {
         Button { navigation.area = subject.area } label: {
             VStack(alignment: .leading, spacing: 13) {
-                HStack { Text(subject == .numbers ? "01 / 数字启蒙" : subject == .pinyin ? "02 / 中文启蒙" : "03 / 英语启蒙").font(.caption); Spacer(); Image(systemName: "arrow.up.right") }
+                HStack {
+                    Text(subject.title).font(.title2.bold())
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                }
                 Text(subject == .numbers ? "1 2 3" : subject == .pinyin ? "a o e" : "A a").font(.system(size: 57, weight: .bold, design: subject == .pinyin ? .serif : .rounded)).frame(maxWidth: .infinity).padding(.vertical, 8)
-                Text(subject.title).font(.title2.bold())
-                Text(subject == .numbers ? "从 1 数到 10，再认识 0" : subject == .pinyin ? "跟着课次小路，慢慢学会拼读" : "从 Aa 到 Zz，打开字母的奇妙森林").font(.caption).lineSpacing(4)
-                Divider().overlay(subject.accent.opacity(0.15))
-                HStack { Text("\(learned(subject)) / \(total(subject)) 位新朋友"); Spacer(); Text("20 个小游戏") }.font(.caption2)
-                ProgressView(value: Double(learned(subject)), total: Double(total(subject))).tint(subject.accent)
+                HStack {
+                    ProgressView(value: Double(learned(subject)), total: Double(total(subject))).tint(subject.accent)
+                    Text("\(learned(subject)) / \(total(subject))").font(.subheadline.monospacedDigit())
+                }
             }.padding(21).background(subject.wash, in: RoundedRectangle(cornerRadius: 21)).overlay(RoundedRectangle(cornerRadius: 21).stroke(subject.accent.opacity(0.18)))
         }.buttonStyle(SproutCardButton()).foregroundStyle(subject.accent)
     }
@@ -527,7 +518,12 @@ struct ExploreView: View {
     }
     private var featured: some View {
         VStack(alignment: .leading, spacing: 15) {
-            HStack { SectionHeader(eyebrow: "LEARN THROUGH PLAY", title: "玩一会，也学一点"); Spacer(); Button("全部游戏 →") { navigation.area = .games }.buttonStyle(.plain).font(.caption).foregroundStyle(Sprout.green) }
+            HStack {
+                SectionHeader(title: "精选游戏")
+                Spacer()
+                Button("全部游戏 →") { navigation.area = .games }
+                    .buttonStyle(.plain).font(.subheadline).foregroundStyle(Sprout.green).frame(minHeight: 44)
+            }
             if let games = model.activities?.games { ForEach(["numbers-count", "pinyin-listen", "alphabet-match"], id: \.self) { id in if let game = games.first(where: { $0.id == id }) { GameCard(game: game, compact: true) } } }
         }
     }
@@ -547,7 +543,7 @@ struct GrowthRecordView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        NavigationStack { Page { SectionHeader(eyebrow: "LITTLE ACHIEVEMENTS", title: "每一点进步，都在发芽", detail: "不着急，也不用和别人比。今天的你，已经很了不起。")
+        NavigationStack { Page {
             Panel { Text("\(model.progress.stars) 颗小星星").font(.largeTitle.bold()).foregroundStyle(Sprout.gold); Text("完成 \(model.progress.gamesCompleted) 次游戏 · 来探索了 \(model.progress.visitDates.count) 天").font(.subheadline) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 13)], spacing: 13) {
                 ForEach(Array(badges.enumerated()), id: \.offset) { _, badge in
@@ -555,7 +551,7 @@ struct GrowthRecordView: View {
                         if badge.earned { Text(badge.symbol).font(.system(size: 35)) } else { Image(systemName: "lock").font(.system(size: 32)).foregroundStyle(Sprout.muted) }
                         Text(badge.title).font(.headline)
                         Text(badge.detail).font(.caption).foregroundStyle(Sprout.muted)
-                        Text(badge.earned ? "已获得 · 你真棒！" : "等待你来点亮").font(.caption2).foregroundStyle(badge.earned ? Sprout.green : Sprout.muted)
+                        Text(badge.earned ? "已获得" : "待点亮").font(.caption).foregroundStyle(badge.earned ? Sprout.green : Sprout.muted)
                     }.padding(18).frame(maxWidth: .infinity, minHeight: 170).background(badge.earned ? Sprout.goldWash : Sprout.panel, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).stroke(Sprout.line))
                 }
             }

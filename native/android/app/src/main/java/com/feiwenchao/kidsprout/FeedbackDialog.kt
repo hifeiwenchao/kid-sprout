@@ -178,13 +178,12 @@ private fun FeedbackForm(
         modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         label = { Text("反馈内容") },
-        placeholder = { Text("请描述遇到的问题或建议，也可以只发截图") },
+        placeholder = { Text("描述问题或建议，也可只发截图") },
         minLines = 4,
         maxLines = 8,
         isError = draft.characterCount > 2000,
         supportingText = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("文字或截图至少一项", Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Text(draft.characterCount.toString() + " / 2000")
             }
         },
@@ -225,7 +224,6 @@ private fun FeedbackForm(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         label = { Text("联系邮箱（选填）") },
-        placeholder = { Text("方便我们就此反馈联系您") },
         shape = RoundedCornerShape(14.dp)
     )
     Text("反馈及截图保留 90 天。正文、邮箱和原图仅供开发者处理反馈。",

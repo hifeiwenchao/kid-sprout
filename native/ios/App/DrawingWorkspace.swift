@@ -50,23 +50,20 @@ struct DrawingToolbox: View {
     @Binding var width: Double
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack { Image(systemName: "paintpalette"); Text("我的小工具箱").font(.headline); Spacer(); Text("✦").foregroundStyle(Sprout.gold) }.foregroundStyle(Sprout.green)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("选一支画笔").font(.caption.weight(.semibold)).foregroundStyle(Sprout.muted)
-                HStack(spacing: 5) {
-                    ForEach(DrawingTool.allCases) { tool in
-                        Button { selectedTool = tool } label: {
-                            VStack(spacing: 7) { Image(systemName: tool.symbol).font(.title3); Text(tool.title).font(.caption) }
-                                .frame(maxWidth: .infinity, minHeight: 62).foregroundStyle(selectedTool == tool ? Sprout.green : Sprout.muted)
-                                .background(selectedTool == tool ? Sprout.mint : .clear, in: RoundedRectangle(cornerRadius: 12))
-                        }.buttonStyle(.plain).accessibilityIdentifier(tool == .eraser ? "eraser" : "drawingTool\(tool.rawValue)").accessibilityAddTraits(selectedTool == tool ? .isSelected : [])
-                    }
+            HStack(spacing: 5) {
+                ForEach(DrawingTool.allCases) { tool in
+                    Button { selectedTool = tool } label: {
+                        VStack(spacing: 7) { Image(systemName: tool.symbol).font(.title3); Text(tool.title).font(.caption) }
+                            .frame(maxWidth: .infinity, minHeight: 62).foregroundStyle(selectedTool == tool ? Sprout.green : Sprout.muted)
+                            .background(selectedTool == tool ? Sprout.mint : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain).accessibilityIdentifier(tool == .eraser ? "eraser" : "drawingTool\(tool.rawValue)").accessibilityAddTraits(selectedTool == tool ? .isSelected : [])
                 }
             }
             Divider().overlay(Sprout.line)
             VStack(alignment: .leading, spacing: 10) {
-                Text("给想象一点颜色").font(.caption.weight(.semibold)).foregroundStyle(Sprout.muted)
-                Text(colorIndex >= 0 && colorIndex < 12 ? DrawingPalette.names[colorIndex] : "我的专属颜色").font(.caption2).foregroundStyle(Sprout.orange)
+                if DrawingPalette.names.indices.contains(colorIndex) {
+                    Text(DrawingPalette.names[colorIndex]).font(.subheadline.weight(.medium)).foregroundStyle(Sprout.ink)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 7)], spacing: 9) {
                     ForEach(DrawingPalette.hex.indices, id: \.self) { index in
                         Button {
@@ -78,22 +75,21 @@ struct DrawingToolbox: View {
                         }.buttonStyle(SproutCardButton()).accessibilityLabel("\(DrawingPalette.names[index])画笔").accessibilityIdentifier("color\(index)").accessibilityAddTraits(colorIndex == index ? .isSelected : [])
                     }
                 }
-                ColorPicker("调一个自己的颜色", selection: $customColor, supportsOpacity: false).font(.caption).accessibilityIdentifier("customDrawingColor")
+                ColorPicker("自选颜色", selection: $customColor, supportsOpacity: false).font(.subheadline).accessibilityIdentifier("customDrawingColor")
                     .onChange(of: customColor) { _, _ in colorIndex = -1; if selectedTool == .eraser { selectedTool = .pen } }
                     .simultaneousGesture(TapGesture().onEnded { colorIndex = -1; if selectedTool == .eraser { selectedTool = .pen } })
             }
             Divider().overlay(Sprout.line)
             VStack(alignment: .leading, spacing: 12) {
                 HStack { Text(selectedTool == .eraser ? "橡皮大小" : "画笔粗细"); Spacer(); Text("\(Int(width))").monospacedDigit().foregroundStyle(Sprout.orange) }.font(.caption)
-                Slider(value: $width, in: 2...48, step: 1).accessibilityLabel("画笔粗细").accessibilityIdentifier("drawingWidth")
                 HStack(spacing: 10) {
+                    Slider(value: $width, in: 2...48, step: 1)
+                        .accessibilityLabel(selectedTool == .eraser ? "橡皮大小" : "画笔粗细").accessibilityIdentifier("drawingWidth")
                     Circle().fill(selectedTool == .eraser ? Color.white : colorIndex < 0 ? customColor : DrawingPalette.color(DrawingPalette.hex[min(11, colorIndex)]))
                         .opacity(selectedTool == .marker ? 0.4 : 1).frame(width: max(4, width), height: max(4, width)).overlay(Circle().stroke(Sprout.line, lineWidth: 1))
                         .frame(width: 48, height: 48)
-                    Text("试试大大小小的线条").font(.caption2).foregroundStyle(Sprout.muted)
                 }
             }
-            Text("♡ 每一笔，都是独一无二的你。").font(.caption2).foregroundStyle(Sprout.muted).lineSpacing(5)
         }.padding(18).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Sprout.line))
     }
 }
@@ -124,7 +120,7 @@ struct DrawingTracingPicker: View {
                     Spacer(minLength: 0)
                     Menu("选择字符") { ForEach(choices) { template in Button(template.label) { select(template.id) } } }.font(.caption).accessibilityIdentifier("tracingCharacter")
                 }
-                Text("沿着虚线描一描；切换字符会自动清空笔迹，误切可以撤销。").font(.caption2).foregroundStyle(Sprout.muted).lineSpacing(4)
+                Text("切换字符会清空笔迹，可撤销。").font(.footnote).foregroundStyle(Sprout.muted)
             }
         }.padding(13).background(Sprout.panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Sprout.line))
     }
@@ -143,8 +139,11 @@ struct DrawingPaperMat<Content: View>: View {
 
 struct DrawingEmptyPrompt: View {
     var body: some View {
-        VStack(spacing: 10) { Image(systemName: "pencil.and.scribble").font(.system(size: 44)).foregroundStyle(Sprout.gold.opacity(0.4)); Text("这里，装得下所有奇思妙想").font(.subheadline.weight(.medium)); Text("点一点，画一画，开始你的创作吧").font(.caption) }
-            .foregroundStyle(Sprout.muted.opacity(0.65)).multilineTextAlignment(.center).padding().allowsHitTesting(false).accessibilityHidden(true)
+        VStack(spacing: 10) {
+            Image(systemName: "pencil.and.scribble").font(.system(size: 44)).foregroundStyle(Sprout.gold.opacity(0.4))
+            Text("在这里画一画").font(.subheadline.weight(.medium))
+        }
+        .foregroundStyle(Sprout.muted).multilineTextAlignment(.center).padding().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

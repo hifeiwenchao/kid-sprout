@@ -74,18 +74,16 @@ struct ParentsView: View {
     var body: some View {
         Page {
             Panel {
-                Label("陪伴，是最好的启蒙", systemImage: "heart.circle.fill").font(.title2.bold()).foregroundStyle(Sprout.accent)
-                Text("从数字到语言，跟着孩子自己的节奏探索。每天 5–10 分钟，把小发现慢慢带进生活。").lineSpacing(6)
-                Text("免费 · 无账号 · 无广告 · 无打赏").font(.subheadline.bold()).foregroundStyle(Sprout.accent)
-            }
-            Panel {
                 Text("一起学习的小建议").font(.title3.bold())
-                ForEach(Array(tips.enumerated()), id: \.offset) { index, tip in
-                    VStack(alignment: .leading, spacing: 8) { Text(String(format: "%02d · %@", index + 1, tip.0)).font(.headline).foregroundStyle(Sprout.green); Text(tip.1).font(.subheadline).lineSpacing(6).foregroundStyle(Sprout.muted) }
+                ForEach(tips, id: \.0) { tip in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(tip.0).font(.headline).foregroundStyle(Sprout.green)
+                        Text(tip.1).font(.subheadline).lineSpacing(6).foregroundStyle(Sprout.muted)
+                    }
                 }
                 Toggle(isOn: $model.progress.soundEnabled) { Label("点读声音", systemImage: "speaker.wave.2.fill") }.frame(minHeight: 44).onChange(of: model.progress.soundEnabled) { _, enabled in if !enabled { model.stopSpeaking() } }
                 #if os(iOS)
-                Text("点读、儿歌和小鼓使用媒体音量，设备静音时也能播放。想安静学习，可以关闭上面的开关。").font(.footnote).foregroundStyle(Sprout.muted)
+                Text("点读、儿歌和小鼓使用媒体音量，设备静音时也能播放。").font(.footnote).foregroundStyle(Sprout.muted)
                 #else
                 Text("中文与英文使用对应的系统合成语音。无可用语音或静音时，仍可通过文字、口型和图形学习。").font(.footnote).foregroundStyle(Sprout.muted)
                 #endif
@@ -110,10 +108,9 @@ struct ParentsView: View {
             .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
     }
     private var tips: [(String, String)] {
-        [("每天一点点", "一次玩 5–10 分钟就好。低龄孩子先认数字、看看字母；拼音可以在准备好时一起慢慢学。"),
-         ("把发现带进生活", "数桌上的苹果、找书里的字母、听一个汉字的声调。屏幕外也有很多小课堂。"),
-         ("陪孩子一起听读", "拼音按 2024 新版人教一年级上册顺序组织，是自主制作的辅助练习。例字合成语音用于读音参考，声母的轻短音建议结合老师示范；英文字母学习的是字母名和常见单词。"),
-         ("鼓励每一次尝试", "答错可以再试，没有倒计时和排名。认识的数字、完成的拼音课、字母和成就自动保存在本机；画作也会保留在这台设备。")]
+        [("每天一点点", "每次玩 5–10 分钟。可以先认识数字和字母，准备好了再学拼音。"),
+         ("把发现带进生活", "数桌上的苹果、找书里的字母、听一个汉字的声调。"),
+         ("陪孩子一起听读", "拼音例字由系统合成，仅供参考。声母轻短音请家长或老师示范。")]
     }
     private var storageExplanation: String {
         #if os(macOS)
@@ -131,15 +128,12 @@ struct AuthorView: View {
         NavigationStack {
             Page {
                 Image(systemName: "leaf").font(.system(size: 33)).foregroundStyle(Sprout.green).padding(18).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 18)).frame(maxWidth: .infinity)
-                SectionHeader(eyebrow: "A LITTLE APP, MADE WITH LOVE", title: "关于作者", detail: "一个爸爸写给孩子的小小启蒙世界。")
                 Panel {
                     Text("我是一个 90 后程序员，也是一个孩子的爸爸。萌呀启蒙最初是我为自家娃做的小应用：希望把数字、拼音、字母和画画，变成一段轻松、有趣的亲子时光。").lineSpacing(7)
-                    Text("如果它也陪伴了你的孩子，欢迎告诉我你的想法。每一个小建议，都可能让这里再长出一片新叶子。").lineSpacing(7)
                     FeedbackButton()
                 }
                 Button { showPrivacy = true } label: { Label("隐私政策", systemImage: "hand.raised.fill").frame(minHeight: 44) }
                     .accessibilityIdentifier("privacyPolicy")
-                Text("免费使用 · 没有广告、打赏或内购").font(.caption).foregroundStyle(Sprout.muted).frame(maxWidth: .infinity)
             }.navigationTitle("关于作者").toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }.frame(idealWidth: 570, idealHeight: 670)
             .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
