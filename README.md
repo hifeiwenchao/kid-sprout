@@ -47,6 +47,8 @@ npm test                         # 验证课程、题库和插画
 
 不上传学习记录、画作或原始异常文本。详见[隐私政策](native/app-store/privacy.zh-Hans.md)与[支持说明](native/app-store/support.zh-Hans.md)。
 
-## 联系作者
+## 意见反馈
 
-一位 90 后程序员为自家孩子制作的启蒙应用。建议与问题反馈：<service@feiwenchao.com>。
+家长可以在「家长区」或「关于作者」选择「意见反馈」，提交最多 2000 字的描述或 1–3 张截图，联系邮箱选填。提交成功后可复制回执编号。反馈和关联截图保留 90 天，截图发布后任何持有链接的人都能查看，请先遮住个人信息。
+
+反馈独立于启动统计和异常日志。每条反馈使用独立的随机 `request_id`。有截图时，先用 `POST /api/telemetry/v1/oss_token` 申请签名表单，直传已压缩并移除定位等元数据的 JPEG，再用 `POST /api/telemetry/v1/feedback/submit` 提交反馈和上传编号。纯文字直接提交。结果未确认时，在当前表单重试会原样重发提交请求。

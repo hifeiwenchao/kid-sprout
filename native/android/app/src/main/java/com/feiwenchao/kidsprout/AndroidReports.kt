@@ -108,8 +108,22 @@ internal class AndroidReports(application: Application) {
     }
 }
 
-private suspend fun postReport(url: String, body: ByteArray): ReportReply =
-    withTimeoutOrNull(2000) {
+private suspend fun postReport(url: String, body: ByteArray): ReportReply {
+    val result = postHttp(HttpPost(url, body, timeoutMs = 2000))
+    return ReportReply.from(result.status, result.retryAfter, result.json)
+}
+
+internal class HttpPost(
+    val url: String,
+    val body: ByteArray,
+    val contentType: String = "application/json",
+    val timeoutMs: Int = 15_000
+)
+
+internal class HttpResult(val status: Int, val retryAfter: String? = null, val json: String = "")
+
+internal suspend fun postHttp(post: HttpPost): HttpResult =
+    withTimeoutOrNull(post.timeoutMs.toLong()) {
         suspendCancellableCoroutine { continuation ->
             Dispatchers.IO.dispatch(continuation.context) {
                 var connection: HttpsURLConnection? = null
@@ -117,26 +131,26 @@ private suspend fun postReport(url: String, body: ByteArray): ReportReply =
                     if (!continuation.isActive) return@dispatch
                     // This app uses no CookieHandler. Do not inherit one from a future SDK.
                     if (CookieHandler.getDefault() != null) {
-                        continuation.resume(ReportReply(0))
+                        continuation.resume(HttpResult(0))
                         return@dispatch
                     }
-                    val request = URL(url).openConnection() as HttpsURLConnection
+                    val request = URL(post.url).openConnection() as HttpsURLConnection
                     connection = request
                     request.requestMethod = "POST"
                     request.instanceFollowRedirects = false
                     request.useCaches = false
-                    request.connectTimeout = 2000
-                    request.readTimeout = 2000
+                    request.connectTimeout = minOf(15_000, post.timeoutMs)
+                    request.readTimeout = post.timeoutMs
                     request.doOutput = true
-                    request.setFixedLengthStreamingMode(body.size)
-                    request.setRequestProperty("Content-Type", "application/json")
-                    request.setRequestProperty("User-Agent", "kid-sprout")
+                    request.setFixedLengthStreamingMode(post.body.size)
+                    request.setRequestProperty("Content-Type", post.contentType)
+                    request.setRequestProperty("User-Agent", APP_ID)
                     continuation.invokeOnCancellation { request.disconnect() }
                     if (!continuation.isActive) return@dispatch
-                    request.outputStream.use { it.write(body) }
+                    request.outputStream.use { it.write(post.body) }
                     val status = request.responseCode
                     val json = if (status == 200) request.inputStream.bufferedReader().use { it.readText() } else ""
-                    continuation.resume(ReportReply.from(status, request.getHeaderField("Retry-After"), json))
+                    continuation.resume(HttpResult(status, request.getHeaderField("Retry-After"), json))
                 } catch (error: Exception) {
                     continuation.resumeWithException(error)
                 } finally {
@@ -144,4 +158,4 @@ private suspend fun postReport(url: String, body: ByteArray): ReportReply =
                 }
             }
         }
-    } ?: ReportReply(0)
+    } ?: HttpResult(0)

@@ -1,6 +1,7 @@
 /** Offline UI smoke test. Requires one booted emulator with the debug APK installed.
  * Run: ANDROID_SDK_ROOT=/path/to/sdk node scripts/emulator-smoke.mjs
- * This resets this debug app's data, never another app. */
+ * The full suite resets this debug app's data. Use --feedback for just
+ * the two feedback entry points, without resetting data or submitting. */
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +38,40 @@ async function snap(name){fs.writeFileSync(path.join(out,name+'.png'),execFileSy
 function draft(){return JSON.parse(run('exec-out','run-as',app,'cat','files/drawing-v1.json'));}
 function progress(){const xml=run('exec-out','run-as',app,'cat','shared_prefs/sprout-native-v1.xml');return JSON.parse(unescape(xml.match(/<string name="progress">([^<]*)<\/string>/)[1]));}
 async function relaunch(){shell('am','force-stop',app);shell('am','start','-n',app+'/.MainActivity');await delay(600);await dump();}
+async function checkFeedback() {
+  await click('家长说明');
+  const [width,height] = shell('wm','size').trim().split(' ').at(-1).split('x').map(Number);
+  const x = String(Math.round(width * 0.75));
+  for (let i = 0; i < 8 && !node('关于作者'); i++) {
+    shell('input','swipe',x,String(Math.round(height * 0.73)),x,String(Math.round(height * 0.3)),'300');
+    await dump();
+  }
+  assert(node('意见反馈'));
+  await snap('phone-parents');
+  for (const fromAuthor of [false, true]) {
+    if (fromAuthor) await click('关于作者');
+    await click('意见反馈');
+    assert(has('添加截图') && has('联系邮箱（选填）'));
+    assert(has('提交反馈') && has('0 / 2000'));
+    await snap(fromAuthor ? 'phone-author-feedback' : 'phone-feedback');
+    if (!fromAuthor) {
+      await click('建议');
+      await click('反馈内容');
+      shell('input','text','feedback');
+      await dump();
+      assert(has('8 / 2000'));
+    }
+    await click('关闭');
+    if (fromAuthor) await click('回到学习');
+  }
+}
+if (process.argv.includes('--feedback')) {
+  assert.match(process.env.ANDROID_SERIAL ?? '', /^emulator-\d+$/, 'Select a dedicated emulator');
+  await relaunch();
+  await checkFeedback();
+  console.log('PASS: feedback from parents and author, without submission');
+  process.exit(0);
+}
 shell('wm','size','reset');shell('wm','density','reset');shell('cmd','uimode','night','no');
 shell('pm','clear',app);await relaunch();assert(has('探索首页'));await snap('phone-home');
 await click('数字');await click('数字4，');
@@ -92,9 +127,7 @@ const png=execFileSync(adb,['exec-out','run-as',app,'cat',file]);
 assert.equal(png.subarray(1,4).toString(),'PNG');fs.writeFileSync(path.join(out,'shared-artwork.png'),png);
 await snap('phone-share-sheet');
 shell('input','keyevent','4');await dump();
-await click('家长说明');
-for(let i=0;i<4&&!node('关于作者');i++){shell('input','swipe','500','1500','500','400','250');await dump();}
-await click('关于作者');assert(has('service@feiwenchao.com'));await snap('phone-parents');await click('回到学习');
+await checkFeedback();
 // Tablet dimensions trigger the adaptive navigation rail while preserving this same drawing.
 shell('wm','size','1600x2560');shell('wm','density','240');await delay(500);await dump();
 await click('探索');await snap('tablet-home');

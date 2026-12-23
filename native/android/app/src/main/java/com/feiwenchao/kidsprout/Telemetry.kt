@@ -14,10 +14,11 @@ import java.util.UUID
 import kotlin.random.Random
 
 internal const val TELEMETRY_HOST = "api.feiwenchao.com"
+internal const val APP_ID = "kid-sprout"
 
 private val gson = Gson()
 private val versionPattern = Regex("[a-zA-Z0-9][a-zA-Z0-9._+-]{0,63}")
-private val uuidPattern = Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
+internal val uuidPattern = Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
 
 internal enum class Issue(val description: String) {
     DraftRead("画板草稿读取失败"), DraftWrite("画板草稿保存失败"), ImageExport("图片导出失败"),
@@ -36,7 +37,7 @@ internal data class Event(
 
     fun body(installation: String): ByteArray {
         val fields = mutableMapOf<String, Any>(
-            "app_id" to "kid-sprout", "installation_id" to installation, "event_id" to id,
+            "app_id" to APP_ID, "installation_id" to installation, "event_id" to id,
             "version" to version, "os" to "android", "timestamp" to timestamp
         )
         if (issue == null) fields["event"] = "startup" else {

@@ -42,6 +42,7 @@ class MainActivity:ComponentActivity(){
     LaunchedEffect(vm) { vm.reports.start() }
     if (vm.reports.client.shouldPromptCrashChoice) CrashReportChoice(vm.reports)
     var author by remember{mutableStateOf(false)}
+    var feedback by remember { mutableStateOf(false) }
     var showAchievements by remember{mutableStateOf(false)}
     var fullDrawing by remember{mutableStateOf(false)}
     BackHandler(vm.session!=null && vm.page==Page.GAMES){vm.leaveGame()}
@@ -102,7 +103,7 @@ class MainActivity:ComponentActivity(){
                                 Page.ALPHABET->AlphabetPage(vm)
                                 Page.GAMES->if(vm.session!=null)GamePlayer(vm) else GameLibrary(vm)
                                 Page.DRAWING -> DrawingWorkspace(vm, fullDrawing, { fullDrawing = !fullDrawing }, vm::shareDrawing)
-                                Page.PARENTS -> ParentsPage(vm) { author = true }
+                                Page.PARENTS -> ParentsPage(vm, author = { author = true }, feedback = { feedback = true })
                             }
                         }
                     }
@@ -115,11 +116,12 @@ class MainActivity:ComponentActivity(){
     }
     vm.lessonDialog?.let { CourseDialog(vm, it) }
     if(showAchievements)AchievementsDialog(vm){showAchievements=false}
-    if(author)AlertDialog(onDismissRequest={author=false},title={Text("关于作者")},text={Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
+    if(author && !feedback)AlertDialog(onDismissRequest={author=false},title={Text("关于作者")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){
         Text("萌呀启蒙，最初是我为自家娃制作的小小学习空间。希望用温柔的画面和轻松的小游戏，让孩子在家长陪伴下保留好奇、快乐探索。")
         Text("欢迎提出建议，或反馈使用中遇到的问题。")
-        OutlinedButton(onClick = vm::emailAuthor){Text("service@feiwenchao.com  ↗")}
+        OutlinedButton(onClick = { feedback = true }) { Text("意见反馈") }
     }},confirmButton={TextButton(onClick={author=false}){Text("回到学习")}})
+    if (feedback) FeedbackDialog { feedback = false }
     vm.message?.let{message ->AlertDialog(onDismissRequest={vm.message=null},title={Text("温馨提示")},text={Text(message)},confirmButton={TextButton(onClick={vm.message=null}){Text("知道了")}})}
 }
 @Composable private fun SubjectSwitcher(current: Page, select: (Page) -> Unit) {

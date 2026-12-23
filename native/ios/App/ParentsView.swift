@@ -70,8 +70,6 @@ private struct DiagnosticsPanel: View {
 
 struct ParentsView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openURL) private var openURL
-    @State private var mailUnavailable = false
     @State private var showPrivacy = false
     var body: some View {
         Page {
@@ -103,22 +101,13 @@ struct ParentsView: View {
             }
             DiagnosticsPanel()
             Panel {
+                FeedbackButton()
+                Divider()
                 Button { showPrivacy = true } label: { Label("隐私政策", systemImage: "hand.raised.fill").frame(minHeight: 44) }
                     .accessibilityIdentifier("privacyPolicy")
             }
-            Panel {
-                Text("关于作者").font(.title3.bold())
-                Text("欢迎提出建议，或告诉我使用中遇到的问题。")
-                Button {
-                    openURL(URL(string: "mailto:service@feiwenchao.com")!) { mailUnavailable = !$0 }
-                } label: {
-                    Label { Text(verbatim: "service@feiwenchao.com") } icon: { Image(systemName: "envelope.fill") }.frame(minHeight: 44)
-                }.accessibilityIdentifier("authorEmail")
-                Text("点击邮箱将打开系统邮件应用。").font(.footnote).foregroundStyle(.secondary)
-            }
         }.navigationTitle("家长区")
             .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
-            .alert("暂时无法打开邮件", isPresented: $mailUnavailable) { Button("知道了", role: .cancel) {} } message: { Text("请先在设备上设置邮件应用，也可以手动发送邮件到 service@feiwenchao.com。") }
     }
     private var tips: [(String, String)] {
         [("每天一点点", "一次玩 5–10 分钟就好。低龄孩子先认数字、看看字母；拼音可以在准备好时一起慢慢学。"),
@@ -137,8 +126,6 @@ struct ParentsView: View {
 
 struct AuthorView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @State private var unavailable = false
     @State private var showPrivacy = false
     var body: some View {
         NavigationStack {
@@ -147,13 +134,8 @@ struct AuthorView: View {
                 SectionHeader(eyebrow: "A LITTLE APP, MADE WITH LOVE", title: "关于作者", detail: "一个爸爸写给孩子的小小启蒙世界。")
                 Panel {
                     Text("我是一个 90 后程序员，也是一个孩子的爸爸。萌呀启蒙最初是我为自家娃做的小应用：希望把数字、拼音、字母和画画，变成一段轻松、有趣的亲子时光。").lineSpacing(7)
-                    Text("如果它也陪伴了你的孩子，或你有任何建议、意见反馈，欢迎写信给我。每一个小想法，都可能让这里再长出一片新叶子。").lineSpacing(7)
-                    Button {
-                        openURL(URL(string: "mailto:service@feiwenchao.com")!) { unavailable = !$0 }
-                    } label: {
-                        HStack { Image(systemName: "envelope"); Text(verbatim: "service@feiwenchao.com"); Spacer(); Image(systemName: "arrow.up.right") }.font(.subheadline).padding(16).frame(minHeight: 50).background(Sprout.mint, in: RoundedRectangle(cornerRadius: 13))
-                    }.buttonStyle(.plain).foregroundStyle(Sprout.green).accessibilityIdentifier("authorEmail")
-                    Text("点击邮箱将打开系统邮件应用。").font(.caption).foregroundStyle(Sprout.muted)
+                    Text("如果它也陪伴了你的孩子，欢迎告诉我你的想法。每一个小建议，都可能让这里再长出一片新叶子。").lineSpacing(7)
+                    FeedbackButton()
                 }
                 Button { showPrivacy = true } label: { Label("隐私政策", systemImage: "hand.raised.fill").frame(minHeight: 44) }
                     .accessibilityIdentifier("privacyPolicy")
@@ -161,7 +143,6 @@ struct AuthorView: View {
             }.navigationTitle("关于作者").toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }.frame(idealWidth: 570, idealHeight: 670)
             .sheet(isPresented: $showPrivacy) { PrivacyPolicyView() }
-            .alert("暂时无法打开邮件", isPresented: $unavailable) { Button("知道了", role: .cancel) {} } message: { Text("请先设置系统邮件应用，也可以手动发邮件至 service@feiwenchao.com。") }
     }
 }
 
@@ -169,29 +150,31 @@ struct PrivacyPolicyView: View {
     @Environment(\.dismiss) private var dismiss
     private let sections: [(String, [String])] = [
         ("一、我们收集什么信息", [
-            "本应用不要求注册或登录，不收集姓名、电话、地址、照片、精确位置、联系人、设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
+            "本应用不要求注册或登录，不主动读取照片库、精确位置、联系人或设备广告标识符，也不包含广告、分析 SDK、社交功能或在线账户。",
             "学习进度、游戏完成记录和画板草稿只保存在使用本应用的设备本地，用于恢复学习状态。我们无法读取这些本地内容，也不会将其上传到服务器。",
             "启动统计在主进程成功启动后默认异步发送，不显示首次启动授权弹窗。应用首次运行时在本机随机生成并保存安装编号。",
             "异常日志单独征得家长允许，只有存在未过期待发日志时才会在启动时询问。允许后才通过 HTTPS 向开发者的 \(Telemetry.host) 发送随机安装和事件编号、应用标识、版本、系统类型、时间及预设异常字段，不上传原始日志。",
-            "拒绝或关闭异常日志会停止发送并清除当前待发记录。拒绝后的 30 天内不会因新日志自动询问，家长仍可在家长区主动允许。异常最多在本机暂存 7 天；服务端明细保留 30 天。"
+            "拒绝或关闭异常日志会停止发送并清除当前待发记录。拒绝后的 30 天内不会因新日志自动询问，家长仍可在家长区主动允许。异常最多在本机暂存 7 天；服务端明细保留 30 天。",
+            "家长主动提交意见反馈时，应用将反馈类型、文字、选填邮箱、截图编号、应用标识、系统类型和本次随机请求编号发送至 \(Telemetry.host)，用于处理问题和建议。反馈独立于异常日志授权，不附带安装编号、事件编号、学习记录或画作。",
+            "应用只处理您选择的截图，在本机压缩并移除定位等元数据后直传开发者的阿里云 OSS 私有存储。正文、邮箱和原图不公开。截图发布后，任何持有链接的人都能查看处理后的图片。反馈和关联截图保留 90 天，无法收回他人已保存的副本。"
         ]),
         ("二、语音与系统功能", [
-            "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。点击邮箱或导出画作时，由系统打开邮件、分享或保存界面，不会自动发送邮件或画作。"
+            "点读功能调用设备系统提供的中文或英文合成语音。语音文本由本应用在设备上生成；本应用不保存录音，也不主动上传语音内容。导出画作时，由系统打开分享或保存界面。"
         ]),
         ("三、儿童隐私", [
-            "本应用面向儿童与家长共同使用，提供离线学习内容，不以收集儿童个人信息为目的。请家长陪伴孩子使用，并帮助孩子不要在邮件或其他外部服务中提交个人信息。"
+            "本应用面向儿童与家长共同使用，提供离线学习内容，不以收集儿童个人信息为目的。请由家长提交反馈，避免填写孩子的个人信息，并在选取截图前遮住面孔、姓名等隐私信息。"
         ]),
         ("四、第三方网站", [
             "课程说明中可能提供教材资料来源链接。点击链接会打开外部网站。各网站由其运营者独立负责，请在访问前阅读相应的隐私政策。"
         ]),
         ("五、政策更新与联系我们", [
-            "如果本政策发生变化，我们会在公开隐私政策页面更新日期和内容，并同步本应用内的说明。对隐私或产品有任何问题，欢迎发送邮件至 service@feiwenchao.com。"
+            "如果本政策发生变化，我们会在公开隐私政策页面更新日期和内容，并同步本应用内的说明。对隐私或产品有任何问题，请在家长区或“关于作者”中选择“意见反馈”。"
         ])
     ]
     var body: some View {
         NavigationStack {
             Page {
-                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 21 日")
+                SectionHeader(title: "萌呀启蒙隐私政策", detail: "更新日期：2026 年 12 月 23 日")
                 Text("萌呀启蒙（以下简称“本应用”）是一款由个人开发者制作的儿童启蒙学习应用，提供数字、拼音、英文字母、小游戏和画板练习。我们重视孩子和家长的隐私，并按本政策说明数据处理方式。").lineSpacing(6)
                 ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                     Panel {

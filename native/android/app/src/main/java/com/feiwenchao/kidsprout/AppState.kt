@@ -15,7 +15,6 @@ import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import java.io.File
 import java.nio.file.Files
@@ -290,6 +289,5 @@ class AppState(application:Application):AndroidViewModel(application) {
             }
         }
     }
-    fun emailAuthor(){runCatching{getApplication<Application>().startActivity(Intent(Intent.ACTION_SENDTO,"mailto:service@feiwenchao.com".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.onFailure{message="设备未安装邮件应用，邮箱：service@feiwenchao.com"}}
     override fun onCleared(){audioGeneration++;speechCompletions.clear();drumCompletion=null;speaker?.stop();speaker?.shutdown();runCatching{audioTrack?.release()};writer.shutdown();audioWriter.shutdown();super.onCleared()}
 }

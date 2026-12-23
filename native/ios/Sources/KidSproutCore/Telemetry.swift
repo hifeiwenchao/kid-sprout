@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import MetricKit
 
-private extension UUID {
+extension UUID {
     var isV4: Bool { uuid.6 >> 4 == 4 && uuid.8 >> 6 == 2 }
 }
 
@@ -37,15 +37,10 @@ struct Report: Codable, Equatable {
     }
 
     func request(installation: UUID) throws -> URLRequest {
-        #if os(iOS)
-        let platform = "ios"
-        #else
-        let platform = "macos"
-        #endif
         var body: [String: Any] = [
-            "app_id": "kid-sprout", "installation_id": installation.uuidString.lowercased(),
+            "app_id": Telemetry.appID, "installation_id": installation.uuidString.lowercased(),
             "event_id": id.uuidString.lowercased(), "timestamp": timestamp,
-            "version": version, "os": platform
+            "version": version, "os": Telemetry.platform
         ]
         if let issue {
             body["level"] = issue == .processCrash ? "fatal" : "error"
@@ -56,14 +51,7 @@ struct Report: Codable, Equatable {
             body["event"] = "startup"
         }
         let endpoint = issue == nil ? "report" : "crash"
-        var request = URLRequest(url: URL(string: "https://\(Telemetry.host)/api/telemetry/v1/\(endpoint)")!)
-        request.httpMethod = "POST"
-        request.httpShouldHandleCookies = false
-        request.timeoutInterval = 2
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("kid-sprout", forHTTPHeaderField: "User-Agent")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
-        return request
+        return try Telemetry.request(endpoint, body: body, timeout: 2)
     }
 }
 
@@ -79,14 +67,7 @@ struct ReportResponse {
     var retryAfter: Int = 0
     var accepted: Bool = false
 
-    private static let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForResource = 2
-        return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
-    }()
+    private static let session = Telemetry.session(timeout: 2)
 
     static func send(_ request: URLRequest) async throws -> Self {
         struct Response: Decodable { let code: Int }
@@ -107,6 +88,33 @@ struct ReportResponse {
 /// One owner per application process. Startups are automatic; crash delivery requires separate consent.
 @MainActor public final class Telemetry: ObservableObject {
     public nonisolated static let host = "api.feiwenchao.com"
+    nonisolated static let appID = "kid-sprout"
+    #if os(iOS)
+    nonisolated static let platform = "ios"
+    #else
+    nonisolated static let platform = "macos"
+    #endif
+
+    nonisolated static func session(timeout: TimeInterval) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = timeout
+        return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    nonisolated static func request(_ endpoint: String, body: [String: Any], timeout: TimeInterval) throws -> URLRequest {
+        var request = URLRequest(url: URL(string: "https://\(host)/api/telemetry/v1/\(endpoint)")!)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.timeoutInterval = timeout
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(appID, forHTTPHeaderField: "User-Agent")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
+        return request
+    }
+
     public static let shared = Telemetry(
         directory: URL.applicationSupportDirectory.appendingPathComponent("SproutDiagnostics", isDirectory: true),
         version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",

@@ -39,7 +39,7 @@ xcodebuild -project native/ios/KidSprout.xcodeproj -scheme KidSproutMac \
 - 每笔和历史操作原子保存。旧v1六色及橡皮按原外观迁移到v2，坏稿不因打开页面而覆盖，首次编辑前备份原文件。
 - 点击「保存 PNG」直接在画板所在窗口打开系统保存面板。导出2000×1400白底、含底稿，无网格/辅助线。取消不写外部文件。
 - 主应用 Bundle ID 已由 `com.feiwenchao.mengya` 改为 `com.feiwenchao.kid-sprout`，记录保存在此标识对应的沙盒及本机偏好；草稿位于私有 Application Support 子目录的 `drawing-v1.json`（文件内容版本2）。旧 `com.feiwenchao.mengya` 和 `com.feiwenchao.kidsprout.mac` 包的数据不会因更名自动迁移，本轮未实现跨 Bundle ID 迁移。移除 `.app` 不会自动移除数据，不跨设备同步。
-- 点击邮箱直接打开系统邮件，不自动发送；沙盒允许读写用户所选文件。启动统计默认异步发送，异常日志由家长单独授权，应用不申请相机或麦克风权限。
+- 家长区和「关于作者」提供[意见反馈](../../README.md#意见反馈)，通过文件选择器添加截图。沙盒允许读写用户所选文件。启动统计默认异步发送，异常日志由家长单独授权，应用不申请相机或麦克风权限。
 
 ## Mac App Store 迁移
 

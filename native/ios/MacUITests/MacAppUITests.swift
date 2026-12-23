@@ -121,10 +121,21 @@ final class MacAppUITests: XCTestCase {
     func testInformationAndContactOptions() {
         for title in ["给爸爸妈妈的话", "关于作者"] {
             click(app.buttons[title])
-            reveal(app.buttons["authorEmail"])
-            XCTAssertTrue(app.buttons["authorEmail"].isHittable)
+            reveal(app.buttons["openFeedback"])
             XCTAssertTrue(app.buttons["privacyPolicy"].exists)
             if title == "给爸爸妈妈的话" { capture("mac-parents") }
+            click(app.buttons["openFeedback"])
+            let submit = app.buttons["submitFeedback"]
+            XCTAssertTrue(submit.waitForExistence(timeout: 5))
+            XCTAssertFalse(submit.isEnabled)
+            XCTAssertTrue(app.buttons["addScreenshot"].exists)
+            XCTAssertTrue(app.textFields["feedbackEmail"].exists)
+            capture("mac-feedback")
+            let content = app.descendants(matching: .any)["feedbackContent"].firstMatch
+            click(content)
+            content.typeText("Feedback")
+            XCTAssertTrue(submit.isEnabled)
+            click(app.buttons["closeFeedback"])
             click(app.buttons["完成"])
         }
     }

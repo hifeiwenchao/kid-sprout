@@ -582,9 +582,19 @@ final class AppUITests: XCTestCase {
         launch(app)
         for title in ["关于作者", "给爸爸妈妈的话"] {
             openInformation(title, app: app)
-            reveal(app.buttons["authorEmail"], app: app)
-            XCTAssertTrue(app.buttons["authorEmail"].isHittable)
             XCTAssertTrue(app.buttons["privacyPolicy"].exists)
+            tap(app.buttons["openFeedback"], app: app)
+            let submit = app.buttons["submitFeedback"]
+            XCTAssertTrue(submit.waitForExistence(timeout: 5))
+            XCTAssertFalse(submit.isEnabled)
+            XCTAssertTrue(app.buttons["addScreenshot"].exists)
+            XCTAssertTrue(app.textFields["feedbackEmail"].exists)
+            capture("feedback-form", app: app)
+            let content = app.descendants(matching: .any)["feedbackContent"].firstMatch
+            tap(content, app: app)
+            content.typeText("Feedback")
+            XCTAssertTrue(submit.isEnabled)
+            tap(app.buttons["closeFeedback"], app: app)
             tap(app.buttons["完成"], app: app)
         }
     }
