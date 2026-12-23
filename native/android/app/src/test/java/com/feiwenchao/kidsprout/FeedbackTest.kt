@@ -78,7 +78,7 @@ class FeedbackTest {
         )
         client.submit(FeedbackDraft())
         assertTrue(requests.isEmpty())
-        val draft = FeedbackDraft(FeedbackCategory.SUGGESTION, "你好\r\n建议\t🌱")
+        val draft = FeedbackDraft(content = "你好\r\n建议\t🌱")
         repeat(2) {
             client.submit(draft)
             assertNull(client.receipt)
@@ -90,8 +90,7 @@ class FeedbackTest {
         assertEquals(receipt, client.receipt)
         assertEquals(api + "feedback/submit", requests.first().url)
         val fields = body(0)
-        assertEquals(setOf("app_id", "request_id", "category", "content", "os"), fields.keySet())
-        assertEquals("suggestion", fields["category"].asString)
+        assertEquals(setOf("app_id", "request_id", "content", "os"), fields.keySet())
         assertEquals("你好\n建议\t🌱", fields["content"].asString)
         assertEquals("android", fields["os"].asString)
     }
@@ -125,7 +124,7 @@ class FeedbackTest {
         assertEquals(1, retry["files"].asJsonArray.size())
         assertEquals(1, retry["files"].asJsonArray[0].asJsonObject["size"].asInt)
         val submit = body(5)
-        assertEquals(setOf("app_id", "request_id", "category", "os", "upload_ids"), submit.keySet())
+        assertEquals(setOf("app_id", "request_id", "os", "upload_ids"), submit.keySet())
         assertEquals(listOf(ids[0], ids[2]), submit["upload_ids"].asJsonArray.map { it.asString })
         assertTrue(requests[5].timeoutMs > 45000)
         assertEquals(initial["request_id"], retry["request_id"])

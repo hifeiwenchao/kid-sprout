@@ -55,7 +55,6 @@ async function checkFeedback() {
     assert(has('提交反馈') && has('0 / 2000'));
     await snap(fromAuthor ? 'phone-author-feedback' : 'phone-feedback');
     if (!fromAuthor) {
-      await click('建议');
       await click('反馈内容');
       shell('input','text','feedback');
       await dump();

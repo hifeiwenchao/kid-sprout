@@ -105,11 +105,6 @@ private struct FeedbackView: View {
     }
 
     @ViewBuilder private var form: some View {
-        Picker("反馈类型", selection: $draft.category) {
-            Text("问题").tag(FeedbackDraft.Category.bug)
-            Text("建议").tag(FeedbackDraft.Category.suggestion)
-            Text("其他").tag(FeedbackDraft.Category.other)
-        }.pickerStyle(.segmented)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("反馈内容").font(.headline)

@@ -17,10 +17,6 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
-internal enum class FeedbackCategory(val title: String) {
-    BUG("问题"), SUGGESTION("建议"), OTHER("其他")
-}
-
 internal class FeedbackScreenshot(val jpeg: ByteArray) {
     val id: UUID = UUID.randomUUID()
 
@@ -30,7 +26,6 @@ internal class FeedbackScreenshot(val jpeg: ByteArray) {
 private val emailPattern = Regex("""[^\s\p{Z}\p{Cc}@<>,;:()\[\]\\".]+(?:\.[^\s\p{Z}\p{Cc}@<>,;:()\[\]\\".]+)*@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+""")
 
 internal data class FeedbackDraft(
-    val category: FeedbackCategory = FeedbackCategory.OTHER,
     val content: String = "",
     val email: String = "",
     val screenshots: List<FeedbackScreenshot> = emptyList()
@@ -166,7 +161,7 @@ internal class FeedbackSubmission(
         draft.validationError?.let { throw FeedbackError(it) }
         val ids = upload(draft.screenshots)
         currentCoroutineContext().ensureActive()
-        val fields = mutableMapOf<String, Any>("category" to draft.category.name.lowercase(), "os" to "android")
+        val fields = mutableMapOf<String, Any>("os" to "android")
         if (draft.text.isNotBlank()) fields["content"] = draft.text
         if (draft.email.isNotEmpty()) fields["email"] = draft.email
         if (ids.isNotEmpty()) fields["upload_ids"] = ids

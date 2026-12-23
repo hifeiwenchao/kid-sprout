@@ -42,11 +42,6 @@ public struct FeedbackScreenshot: Identifiable, Sendable {
 }
 
 public struct FeedbackDraft {
-    public enum Category: String {
-        case bug, suggestion, other
-    }
-
-    public var category: Category = .other
     public var content = ""
     public var email = ""
     public var screenshots: [FeedbackScreenshot] = []
@@ -192,9 +187,7 @@ private struct UploadForm: Decodable {
                 if let error = draft.validationError { failure = error; return }
                 let ids = try await upload(draft.screenshots)
                 try Task.checkCancellation()
-                var body: [String: Any] = [
-                    "category": draft.category.rawValue, "os": Telemetry.platform
-                ]
+                var body: [String: Any] = ["os": Telemetry.platform]
                 if draft.hasText { body["content"] = draft.text }
                 if !draft.email.isEmpty { body["email"] = draft.email }
                 if !ids.isEmpty { body["upload_ids"] = ids }

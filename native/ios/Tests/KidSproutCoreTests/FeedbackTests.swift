@@ -102,7 +102,6 @@ final class FeedbackTests: XCTestCase {
         XCTAssertTrue(requests.isEmpty)
         var draft = FeedbackDraft()
         draft.content = "你好\r\n建议\t🌱"
-        draft.category = .suggestion
         replies = [FeedbackResponse(status: 200, data: Data(#"{"code":1,"data":{"feedback_id":"\#(receipt)"}}"#.utf8)),
                    FeedbackResponse(status: 200, data: Data(#"{"code":0,"data":{"feedback_id":"bad"}}"#.utf8)), success]
         for _ in 0..<2 {
@@ -116,8 +115,7 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(client.receipt, receipt)
         XCTAssertEqual(requests.first?.url?.absoluteString, api + "feedback/submit")
         let fields = try body(0)
-        XCTAssertEqual(Set(fields.keys), ["app_id", "request_id", "category", "content", "os"])
-        XCTAssertEqual(fields["category"] as? String, "suggestion")
+        XCTAssertEqual(Set(fields.keys), ["app_id", "request_id", "content", "os"])
         XCTAssertEqual(fields["content"] as? String, "你好\n建议\t🌱")
         XCTAssertEqual(fields["os"] as? String, Telemetry.platform)
     }
@@ -153,7 +151,7 @@ final class FeedbackTests: XCTestCase {
         let retry = try body(3)
         XCTAssertEqual((retry["files"] as? [[String: Any]])?.count, 1)
         let submit = try body(5)
-        XCTAssertEqual(Set(submit.keys), ["app_id", "request_id", "category", "os", "upload_ids"])
+        XCTAssertEqual(Set(submit.keys), ["app_id", "request_id", "os", "upload_ids"])
         XCTAssertEqual(submit["upload_ids"] as? [String], [ids[0], ids[2]])
         XCTAssertGreaterThan(requests[5].timeoutInterval, 45)
         XCTAssertEqual(initial["request_id"] as? String, retry["request_id"] as? String)

@@ -172,16 +172,6 @@ private fun FeedbackForm(
     onPick: () -> Unit
 ) {
     var preview by remember { mutableStateOf<FeedbackScreenshot?>(null) }
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        FeedbackCategory.entries.forEachIndexed { index, category ->
-            SegmentedButton(
-                selected = category == draft.category,
-                enabled = enabled,
-                onClick = { onChange(draft.copy(category = category)) },
-                shape = SegmentedButtonDefaults.itemShape(index, FeedbackCategory.entries.size)
-            ) { Text(category.title) }
-        }
-    }
     OutlinedTextField(
         value = draft.content,
         onValueChange = { onChange(draft.copy(content = it)) },
